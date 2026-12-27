@@ -8451,11 +8451,14 @@ function worksRoute(g,goal){
   }
  }else if(goal===g.goals[6]&&x>=2792&&y> -4640){
   points.push([3024,-4800])
+ }else if(goal===g.goals[7]&&x>=2792&&y< -4600){
+  if(y< -4640)points.push([3024,-4744]);
+  points.push([3024,-4560],[2224,-4560])
  }
  if(!points.length)return;
  const route=[];let start=g;
  for(const [x,y] of points.concat([[goal.x,goal.y]])){
-  const dest=nav.at(x,y,worksDeck(x,y)??(x===-176?-230.4:goal.z));
+  const dest=x===goal.x&&y===goal.y?goal:nav.at(x,y,worksDeck(x,y)??(x===-176?-230.4:goal.z));
   if(!dest)return;
   const path=nav.path(start,dest,false,null,true);if(!path.length)return;
   route.push(...(route.length?path.slice(1):path));start=dest
@@ -8497,6 +8500,175 @@ function fitWorksSave(g,saved){
  g.rimRoute=null;g.bearingCache=null
 }
 
+// Walkable sectors are rectangles on cell boundaries. A single tread list
+// drives clipping, the floor graph, stair faces and the visible ceiling.
+function passagePlan(n){
+ const runs=[],boxes=[],{abs,min,max,round}=Math;
+ // Distances increase from the low coordinate. Leave the side at a junction open.
+ function run(x,y,X,Y,z,axis=0,start=0,count=0,rise=0,pitch=16,sides='',height=104){
+  const a=axis?y:x,b=axis?Y:X;
+  const slices=[],zs=t=>z+rise*min(count,max(0,1+Math.floor((t-start)/pitch)));
+  const splits=[a,b];for(let j=0;j<count;j++)splits.push(start+j*pitch);
+  splits.sort((p,q)=>p-q);
+  for(let j=1;j<splits.length;j++){
+   const l=splits[j-1],r=splits[j];if(l===r)continue;
+   const h=zs(l),rect=axis?[x,l,X,r]:[l,y,r,Y];
+   slices.push([...rect,h]);
+   // Join successive openings at the riser, with room for the ceiling beam.
+   boxes.push([rect[0],rect[1],h-9,rect[2],rect[3],h+height+3])
+  }
+  runs.push({x,y,X,Y,axis,sides,slices,height})
+ }
+ if(n===2){
+  // Lower dental landing, below the cross passage.
+  run(-10340,-940,-10036,-828,3101.6,0,-10300,6,-9.2,16,'',88)
+ }
+ if(n===5){
+  // Switchback from the low grotto to the chlorophyll conservatory.
+  run(-7196,-3732,-6812,-3596,96,0,-7164,16,9.6,16,'L',112);
+  run(-6948,-3596,-6812,-3404,249.6,1,0,0,0,16,'LR',112);
+  run(-6948,-3404,-6652,-3260,249.6,0,0,0,0,16,'',112)
+ }
+ if(n===6)run(-2284,-1644,-2092,-1532,384,0,0,0,0,16,'',93);
+ if(n===7){
+  // Wine cellar, with two short gallery spurs and the upgrade bay.
+  run(-1036,-1388,-156,-1260,-499.2,0,-436,8,9.8,24,'',99);
+  run(-612,-1652,-484,-1388,-492.8,1,0,0,0,16,'',99);
+  run(-1036,-1260,-908,-868,-499.2,1,-1212,4,9.6,24,'',99);
+  run(-1036,-1676,-908,-1388,-499.2,1,0,0,0,16,'',99);
+  run(-1548,-1676,-1036,-1548,-563.2,0,-1396,8,8,24,'',99);
+  run(-1548,-1828,-1412,-1676,-563.2,1,0,0,0,16,'',99)
+ }
+ return {runs,boxes}
+}
+function fitLaneFloors(scene,n,plan){
+ const nav=scene.nav,{cells,pts}=nav,live=new Set(),retired=new Set(),touch=new Set();
+ const dirs=[1,-1,nav.w,-nav.w];
+ for(const {slices,height} of plan.runs)for(const [x,y,X,Y,z] of slices){
+  for(let j=y+4;j<Y;j+=8)for(let i=x+4;i<X;i+=8){
+   const k=nav.key(i,j),cell=cells[k]||[];
+   let chosen=nav.hit(k,z,65);
+   for(const p of cell)if(p!==chosen&&p.z>z-65&&p.z<z+height-10){
+    p.retired=true;p.access=false;p.next=[];retired.add(p);
+    nav.rimLinks.delete(p.i);nav.stepLinks.delete(p.i)
+   }
+   const stack=cells[k]=cell.filter(p=>!p.retired);
+   if(!chosen){
+    chosen={i:pts.length,k,x:i,y:j,z,next:[],seen:0};pts.push(chosen);stack.push(chosen)
+   }
+   chosen.z=z;chosen.lane=true;chosen.access=true;live.add(chosen);touch.add(k);
+   nav.rimLinks.delete(chosen.i);nav.stepLinks.delete(chosen.i)
+  }
+ }
+ if(live.size){
+  const around=new Set();
+  for(const k of touch)for(const offset of [0,...dirs])for(const p of cells[k+offset]||[])around.add(p);
+  const keep=p=>!live.has(p)&&!retired.has(p);
+  for(const p of around){
+   const inside=live.has(p);
+   const links=inside?[]:p.next.filter(keep);
+   const rim=nav.rimLinks.get(p.i)?.filter(keep);
+   for(const d of dirs){
+    const q=nav.hit(p.k+d,p.z,17.65);
+    if(!q||!inside&&!live.has(q))continue;
+    links.push(q);if(rim)rim.push(q)
+   }
+   p.next=links;if(rim)nav.rimLinks.set(p.i,rim)
+  }
+  for(const key of ['room','blocked','wide'])if(nav[key]){
+   const a=new Uint8Array(pts.length);a.set(nav[key]);
+   for(const p of live)a[p.i]=key==='room'?94:key==='wide'?1:0;
+   for(const p of retired)a[p.i]=key==='blocked'?2:0;
+   nav[key]=a
+  }
+  nav.queue.length=pts.length;
+  const inside=p=>plan.boxes.some(([x,y,z,X,Y,Z])=>p.x>x&&p.x<X&&p.y>y&&p.y<Y&&p.z>=z-4&&p.z<Z);
+  for(const k of ['pixelProps','aisleProps'])if(scene[k])scene[k]=scene[k].filter(p=>!inside(p))
+ }
+ // A few recordings were placed in the plinths or against their back faces.
+ // Keep their original IDs so saves and the collection screen agree.
+ const seats={
+  2:{13113:[-9288,-912,3212.8],13351:[-8528,-728,3046.4]},
+  3:{4486:[488,-2152,-99.2],13938:[-3152,1960,-659.2],14344:[-216,1184,268.8],15260:[1696,-1128,172.8]},
+  5:{13481:[-7072,-6160,460.8],14108:[-6288,-6280,460.8],14320:[-8576,-3144,262.4]},
+  6:{8276:[-528,-3080,665.6],8339:[-1280,-4200,665.6]},
+  7:{14464:[1792,-1440,-121.6]},8:{8537:[3016,-3848,-294.4]},10:{10542:[712,4352,128]}
+ }[n];
+ if(seats)for(const p of scene.points||[])if(seats[p[0]]){
+  const [x,y,z]=seats[p[0]];p[5]=x*2.5;p[6]=-y*2.5;p[7]=z*2.5
+ }
+}
+function drawLanes(scene,mesh,plan){
+ const {RCPANEL:panel,RCCOL:column,RCGOLD:gold,RCVENT:iron,RCLINE:steel,RCTILE:tile}=scene.finishes;
+ const {max,min,round,abs}=Math;
+ let v=[],f=[],id=-1450000;
+ function emit(m,a,b,c,d,w,h){
+  const i=v.length/6,U=max(.12,w/76),V=max(.07,h/83);
+  for(const [q,u,t] of [[a,0,V],[b,U,V],[c,U,0],[d,0,0]])v.push(q[0]*2.5,-q[1]*2.5,q[2]*2.5,u,t,m);
+  f.push(i,i+1,i+2,i,i+2,i+3)
+ }
+ function top(m,x,y,X,Y,z){emit(m,[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],X-x,Y-y)}
+ function wall(m,x,y,X,Y,z,Z){
+  emit(m,[x,y,z],[X,Y,z],[X,Y,Z],[x,y,Z],abs(X-x)+abs(Y-y),Z-z)
+ }
+ for(const {x,y,X,Y,axis,slices,height,sides} of plan.runs){
+  let last=null;
+  for(const [l,t,r,b,h] of slices){
+   const H=h+height;
+   top(slices.length>1?steel:tile,l,t,r,b,h);top(iron,l,t,r,b,H);
+   if(last!==null&&abs(h-last)>1){
+    const lo=min(h,last),hi=max(h,last);
+    wall(column,l,t,axis?r:l,axis?t:b,lo-2,hi);
+    wall(steel,l,t,axis?r:l,axis?t:b,lo+height,hi+height+1);
+    top(gold,l,t,axis?r:l+2,axis?t+2:b,h+.19)
+   }
+   last=h;
+   for(const sign of [-1,1]){
+    const k=axis?(sign<0?l:r):(sign<0?t:b);
+    const edge=(m,d,z,Z)=>axis?wall(m,k-d*sign,t,k-d*sign,b,z,Z):wall(m,l,k-d*sign,r,k-d*sign,z,Z);
+    if(sides.includes(sign<0?'L':'R')||sides==='L'&&sign>0&&r<=-6948){
+     edge(panel,0,h-12,H+2);edge(column,.3,h-3,h+15);
+     edge(gold,.6,h+15,h+17);edge(gold,.6,H-15,H-13)
+    }
+    if(axis)top(gold,k-sign*7,t,k-sign*4,b,h+.22);
+    else top(gold,l,k-sign*7,r,k-sign*4,h+.22)
+   }
+   if(max(r-l,b-t)>150||slices.length===1||l===x&&t===y){
+    const u=(l+r)/2,q=(b+t)/2;
+    top(column,u-24,q-9,u+24,q+9,H-.4);
+    top(3073,u-20,q-4,u+20,q+4,H-.8);
+    scene.lights.push([u*2.5,-q*2.5,(H-18)*2.5,556,1.22,99,180,251])
+   }
+  }
+  // Face any cut that borders a void. Leave the doorways and neighbouring
+  // rooms open. Test the far side against the floor graph at this height.
+  for(const [l,t,r,b,h] of slices){
+   for(const [vertical,k,start,end,dir] of [[true,l,t,b,-1],[true,r,t,b,1],[false,t,l,r,-1],[false,b,l,r,1]]){
+    if(vertical!==!!axis&&sides.includes(dir<0?'L':'R'))continue;
+    if(sides==='L'&&!vertical&&dir>0&&r<=-6948)continue;
+    let from=null;
+    for(let i=start;i<=end;i+=8){
+     const p=k+dir*4,q=i+4;
+     const clear=i===end||scene.nav.hit(scene.nav.key(vertical?p:q,vertical?q:p),h,17.65);
+     if(!clear){if(from==null)from=i;continue}
+     if(from===null)continue;
+     const stripe=(m,d,a,c)=>{
+      const u=k-dir*d;
+      if(vertical)wall(m,u,from,u,i,a,c);else wall(m,from,u,i,u,a,c)
+     };
+     stripe(panel,.35,h-8,h+height+1);stripe(steel,.65,h-1,h+13);
+     stripe(gold,.92,h+13,h+15);stripe(gold,.92,h+height-12,h+height-10);
+     from=null
+    }
+   }
+  }
+  const bb=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<v.length;i+=6)for(let j=0;j<3;j++){bb[j]=min(bb[j],v[i+j]);bb[j+3]=max(bb[j+3],v[i+j])}
+  const label='Gallery floor and walls',key=mesh(label,v,f,bb,id--);scene.names[key]=label;
+  v=[];f=[]
+ }
+}
+
 // Clearance boxes in player units (centre, sill, two half-widths and height).
 // Trim only the affected instance. A doorway shared by rooms elsewhere retains
 // its own shape. The renderer, wall survey and sight checks share these bounds.
@@ -8512,11 +8684,28 @@ const passageCuts={
  10:[[-498,-2185,-186,18,19,74],[803,4208,173,37,25,89],[755,4243,144,36,29,83],[834,4250,136,55,31,82],[906,4263,136,45,26,79]],
  11:[[4382,-492,114,33,44,86],[2160,-4788,-1864,33,35,82]]
 };
+// Cut back projecting stonework at bends and on the inside of stair rails.
+const shoulders={
+ 1:[[-82,1496,161,48,36,85],[242,1420,18,32,32,84],[-3792,-2736,749,38,38,83],[-3920,-2176,823,29,32,84],[-2896,-1416,824,28,32,83]],
+ 2:[[-13296,-232,3207,49,36,86],[-6944,-1400,3061,54,38,80],[-10480,-2272,3384,33,34,84],[-14096,-352,3155,36,30,82],[-6952,-1064,3211,42,32,84],[-11368,-876,3224,44,36,81],[-8216,-963,3250,55,49,83],[-9120,-1064,3218,39,34,80],[-6904,-960,3087,40,34,83]],
+ 3:[[-482,443,274,62,63,85],[534,-1864,24,51,42,84],[-1344,2752,-291,65,39,85],[1312,-1544,-27,38,33,82]],
+ 4:[[870,-762,2,46,68,88],[201,254,6,43,46,81]],
+ 5:[[-6968,-5228,466,30,36,84],[-9704,-3280,312,42,55,83],[-7816,-4224,466,41,36,82],[-9640,-3116,314,34,44,81]],
+ 6:[[-2716,-1336,386,49,35,86],[-2952,-2784,670,44,48,84],[-2160,-1200,568,32,39,84],[-1664,-2204,391,123,30,80]],
+ 7:[[344,-384,-405,55,37,85],[-1912,-56,-59,52,40,83],[516,1392,-456,32,30,83]],
+ 10:[[136,4656,555,49,42,88],[-808,-2384,-485,37,46,88],[112,1232,14,32,34,82],[-254,3796,554,41,43,84],[-482,3796,554,42,43,84],[360,4664,568,35,31,83],[168,6136,1573,32,33,85]],
+ 11:[[1824,-1912,-1,42,49,86],[2744,-2592,-1,38,38,83],[4200,-464,114,48,45,83],[4352,-696,-40,34,34,83],[4384,-184,114,34,34,83],[2304,-3560,-1,32,32,86]],
+ 12:[[-1392,-1288,-366,48,34,80],[1464,-424,-488,55,35,82],[1960,-784,-353,37,39,82],[1960,-544,-353,38,107,84],[-704,-1016,-353,36,30,85],[1288,952,-264,30,30,84]],
+ 13:[[-648,-656,-21,52,37,82],[1152,-112,31,42,46,81],[-992,-664,-21,37,35,85],[400,-496,107,30,28,81]],
+ 14:[[-184,32,-382,28,34,84]]
+};
 function fitPassages(scene,n,raw,shape,built,makeMesh){
- const cuts=passageCuts[n];if(!cuts)return;
+ const cuts=[...passageCuts[n]||[],...shoulders[n]||[]];
+ const plan=passagePlan(n);
  const {abs,min,max}=Math;
  const open=scene.apertures=new Map();
  const boxes=cuts.map(([x,y,z,a,b,h])=>[x-a,y-b,z,x+a,y+b,z+h]);
+ boxes.push(...plan.boxes);
  if(n===8){
   boxes.push(...worksVolumes);
   const panels=new Set();
@@ -8534,7 +8723,7 @@ function fitPassages(scene,n,raw,shape,built,makeMesh){
   const bounds=bb(poly);
   if(!overlap(bounds,box)){out.push(poly);return}
   // Keep platforms underfoot, including the slanted faces of steps.
-  if(!(n===8&&worksVolumes.includes(box))&&bounds[5]<box[2]+(n===4?11:22)&&bounds[5]-bounds[2]<17){out.push(poly);return}
+  if(!plan.boxes.includes(box)&&!(n===8&&worksVolumes.includes(box))&&bounds[5]<box[2]+(n===4?11:22)&&bounds[5]-bounds[2]<17){out.push(poly);return}
   const pieces=[];
   for(const k of [2,5,0,3,1,4]){
    const ax=k%3+6,s=k>2?-1:1,inner=[],outer=[];
@@ -8591,7 +8780,9 @@ function fitPassages(scene,n,raw,shape,built,makeMesh){
  }
  scene.instances=scene.instances.filter(a=>!a.gone);
  if(scene.sight)scene.sight.openings=open;
- if(n===8)buildWorks(scene,makeMesh)
+ if(n===8)buildWorks(scene,makeMesh);
+ fitLaneFloors(scene,n,plan);
+ drawLanes(scene,makeMesh,plan)
 }
 
 // Rendered walls in world coordinates. Sectors can share an XY position across
@@ -11051,7 +11242,7 @@ window.Dive=class Dive extends Encounter{
   if(this.mode==='flight'&&this.seated&&this.age<865)return [null,'DSTAND'];
   if(this.mode==='approach'){
    if(this.y<-1070&&this.coldTicks>2100)return [{x:0,y:-1064},'DCOLD'];
-   if(this.y<-1515)return this.age<105?[]:[{x:this.x<-175?-274:119,y:-1570},'DTOSEA'];
+   if(this.y<-1515)return this.age<105?[]:[{x:this.x<-175?-274:119,y:-1480},'DTOSEA'];
    if(this.y<-1110)return [{x:0,y:-1064},'DSTAIR'];
    if(this.y<-554)return this.doorAge?[{x:0,y:-532},'DIN']:[doorway,near(this,doorway)?'DOPEN':null];
    if(this.y<-360)return [{x:this.x<0?-61:61,y:-340},this.hallAge>204?'DLEFT':null];
@@ -14449,7 +14640,8 @@ const officeEquipment=(()=>{
    point=g.x>350?[314,0]:abs(g.x-228)>25?[228,-65]:[228,-201]
   }
   if(point&&!g.directed&&g.phase!==12&&g.command!=='listen'){
-   drawNeedle({x:g.x,y:g.y,yaw:g.yaw,officeTitle:!!title},{x:point[0],y:point[1]},pen,art,fx.width,fx.height,min(fx.width,fx.height))
+   const aim=roomBearing(g,{x:point[0],y:point[1]});
+   if(aim)drawNeedle({x:g.x,y:g.y,yaw:g.yaw,officeTitle:!!title},aim,pen,art,fx.width,fx.height,min(fx.width,fx.height))
   }
  }
  return {get,draw,heading,update,cancel,paused:()=>!!player()?.kit?.wheel}
@@ -17457,6 +17649,10 @@ window.Welcome=class extends Chapter{
    const {used,events,said,dead,live,...rest}=saved;
    Object.assign(this,rest);this.seen=new Set(used);this.events=new Set(events);this.said=new Set(said);
    this.foes=[...dead,...live];for(const a of this.foes)if(a.life)this.enemyReady(a,true);
+   if(this.nav?.hit)for(const a of [this,...this.foes]){
+    const snap=this.nav.hit(this.nav.key(a.x,a.y),a.z,65);
+    if(snap?.lane)a.z=snap.z
+   }
    for(const v of this.devicesState||[]){const p=this.bpoint(v.id);if(p)Object.assign(p,v)}
   }else{
    const escort=n===13;
@@ -17751,6 +17947,10 @@ window.Welcome=class extends Chapter{
    const {used,events,said,dead,live,...rest}=gear.saved;
    Object.assign(this,rest);this.events=new Set(events);this.said=new Set(said);this.seen=new Set(used);
    this.foes=[...dead,...live];for(const a of this.foes)if(a.life)this.enemyReady(a,true);
+   if(this.nav?.hit)for(const a of [this,...this.foes]){
+    const snap=this.nav.hit(this.nav.key(a.x,a.y),a.z,65);
+    if(snap?.lane)a.z=snap.z
+   }
    for(const l of this.logs)l.used=this.events.has('log'+l.id)
   }else{
    for(const key of ['hp','eve','bullets','kits','hypos','cash','tool','equipped','castSlot','shells','rounds','medAdam'])if(gear[key]!=null)this[key]=gear[key];
@@ -19539,6 +19739,7 @@ window.Welcome=class extends Chapter{
  // Keep the marker on the reachable side of a closed door. Rebuild the small
  // set of blocked grid edges only when a barrier changes state.
  get objectiveGoal(){
+  if(this.medical&&!this.sea&&this.stage===6)return {x:-9824,y:-888,z:3046.4};
   if(!this.medical){
    const k=this.stage;
    if(k===1)return wrench;
@@ -19559,7 +19760,7 @@ window.Welcome=class extends Chapter{
   if(!old)return false;
   for(let j=1;j<=n;j++){
    const f=j/n,k=nav.key(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);
-   if(this.voyage===8){
+   if(nav.walls){
     const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;
     const cell=nav.hit(k,foot.z,24.11);
     if(!cell||!wallStep(this,foot,x,y,cell.z))return false;
@@ -19597,8 +19798,8 @@ window.Welcome=class extends Chapter{
    return mark({x:this.x<1415?1459:1658,y:-816,z:242.8},0,{direct:true});
   // The final few feet of an interaction should never send the pointer
   // spinning as the player crosses its centre.
-  if(d<17&&abs(rise)<47)return null;
-  if(d<560&&this.clearCourse(this,goal)||d<30&&abs(rise)<49&&this.canSee(this,goal,49,33)){
+  if(d<17&&abs(rise)<24&&this.clearCourse(this,goal))return null;
+  if(d<560&&this.clearCourse(this,goal)){
    let dz=rise;
    if(d>135&&abs(dz)>11){
     const r=111/d,p=this.nav.hit(this.nav.key(this.x+(goal.x-this.x)*r,this.y+(goal.y-this.y)*r),this.z+dz*r,37);
@@ -19623,7 +19824,7 @@ window.Welcome=class extends Chapter{
   v.at=pos;
   const path=v.path;
   if(!path.length){
-   if(d<225&&this.canSee(this,goal,47,40))return mark(goal,rise,{direct:true});
+   if(d<225&&this.clearCourse(this,goal))return mark(goal,rise,{direct:true});
    return null
   }
   let end=min(path.length-1,pos+51),lift=null;
@@ -19637,7 +19838,7 @@ window.Welcome=class extends Chapter{
    return mark(lift.from,lift.to.z-lift.from.z,{lift:true,landing:lift})
   }
   if(pos===end&&dist(this,path[end])<13){
-   if(d>16&&this.canSee(this,goal,55,34))return mark(goal,rise,{direct:true});
+   if(d>16&&this.clearCourse(this,goal))return mark(goal,rise,{direct:true});
    return null
   }
   const ahead=j=>{
@@ -19660,9 +19861,15 @@ window.Welcome=class extends Chapter{
   if(fixed&&v.next>pos&&dist(this,fixed)>15&&this.clearCourse(this,fixed))return ahead(v.next);
 
   for(let j=end;j>pos;j--)if(this.clearCourse(this,path[j]))return ahead(j);
-  // A sharp bend at a door jamb may hide the next cell at eye height.
-  // Stay on the connected edge, never shortcut through a wall.
-  return ahead(min(pos+1,end))
+  // If the player is hugging a jamb, line up with the centre of the
+  // current walkable square before asking them to turn through it.
+  const foot=this.nav.at(this.x,this.y,this.z),next=path[pos+1];
+  if(next&&pos<end&&foot&&walkEdge(this.nav,foot,next.k)===next&&
+     wallStep(this,this,next.x,next.y,next.z)&&this.walkGate(next.x,next.y))return ahead(pos+1);
+  if(dist(this,path[pos])>1.5&&this.clearCourse(this,path[pos]))return ahead(pos);
+  if(foot&&dist(foot,this)>1.5&&this.clearCourse(this,foot))return mark(foot,0);
+  this.bearingCache=null;
+  return null
  }
  drawTrail(add,glow,lift){
   if(!this.tracing||this.wheel)return;
@@ -22269,6 +22476,58 @@ function needleIndex(angle){
  // Use only the level ring of the original turntable.
  return 128+((Math.round(angle*32/Math.PI)%64+64)%64)
 }
+// Hand-built rooms use floor rectangles instead of the campaign grid.
+// Test each small crossing with the same footprint and step limit as movement.
+function roomBearing(g,goal){
+ const view=g.view;
+ if(!goal||!view?.geometry?.cells||!view.canMove||!Number.isFinite(g.z))return goal;
+ const {hypot,ceil,min,abs,round}=Math;
+ const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y);
+ function reach(a,b){
+  const n=ceil(distance(a,b)/5);
+  let z=a.z;
+  for(let i=1;i<=n;i++){
+   const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+   if(!view.canMove(x,y,z,g.door)||g.walkGate&&!g.walkGate(x,y))return null;
+   z=view.floor(x,y);if(z==null)return null
+  }
+  return z
+ }
+ if(reach(g,goal)!=null){g.roomPath=null;return goal}
+ const key=[round(goal.x),round(goal.y),g.phase,g.mode,g.door>.69,g.doorAge>=35,!!g.hallAge].join('/');
+ const follow=route=>{
+  for(let j=route.length-1;j>=0;j--){
+   const q=route[j];
+   if(distance(g,q)<9)continue;
+   if(reach(g,q)!=null)return q
+  }
+ };
+ if(g.roomPath?.key===key){
+  const r=g.roomPath;
+  while(r.route.length&&distance(g,r.route[0])<11)r.route.shift();
+  const p=follow(r.route);if(p)return p;
+  if(!r.route.length&&distance(g,r.end)<16)return distance(g,goal)<42?goal:null
+ }
+ let best={x:g.x,y:g.y,z:g.z,ix:0,iy:0},d=distance(g,goal);
+ const queue=[best],seen=new Set([0]);
+ for(let i=0;i<queue.length&&i<5200&&d>9;i++){
+  const a=queue[i];
+  for(const [u,v] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const ix=a.ix+u,iy=a.iy+v,k=ix+iy*16384;
+   if(seen.has(k))continue;
+   const q={ix,iy,x:g.x+ix*12,y:g.y+iy*12,prev:a};
+   q.z=reach(a,q);if(q.z==null)continue;
+   seen.add(k);queue.push(q);
+   const dt=distance(q,goal);if(dt<d){best=q;d=dt}
+  }
+ }
+ const route=[];
+ for(let q=best;q.prev;q=q.prev)route.push({x:q.x,y:q.y,z:q.z});
+ route.reverse();
+ g.roomPath={key,route,end:{x:best.x,y:best.y}};
+ return follow(route)||(distance(g,goal)<42?goal:null)
+}
+
 function drawNeedle(g,target,pen,image,w,h,mini){
  const atlas=load('graphics/DPNEEDLE.png');
  if(!atlas.naturalWidth)return;
@@ -22394,7 +22653,7 @@ function encounterOverlay(g){
   if(g.hp<2&&!g.native&&g.beat%36<25)image('ui/pkalert',w*.035+d*2.7,h*.14,d*.47,w*.23);
   if(g.native&&!coarse&&g.hand==='gun'&&g.beat<450&&g.drawn&&!g.take&&!currentLine&&$('tips').checked)image('PKN23',w*.241,h*.962,mini*.032,w*.411);
   const [focusTarget,prompt]=g.drama?.cue?[null,null]:g.objective;
-  const target=g.native?g.compassPoint():focusTarget;
+  const target=g.native?g.compassPoint():g.chapter===6&&g.mode==='approach'?roomBearing(g,focusTarget):focusTarget;
   const advice=g.drama?.cue?null:g.roomPrompt;
   const key=coarse&&({pkdecide:'ASK',pkopenit:'OUT',pkusechair:'CHAIR',pklift:'LIFT',pkkey:'GET'})[prompt]||prompt;
   if((key||target)&&$('tips').checked){
