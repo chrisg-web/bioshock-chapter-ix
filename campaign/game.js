@@ -3677,7 +3677,7 @@ vec3 indexedRGB(vec3 rgb){
 }
 
 uniform float gateway;uniform int flags[384];uniform vec3 eye;uniform float clock,rows,muzzle,volt,night,flash,alert;
-uniform vec4 lamps[12],tints[12],contact[12];
+uniform vec4 lamps[12],tints[12],contact[12],seatShade[6];
 out vec4 color;
 float seaHash(vec2 q){
  vec3 k=fract(vec3(q.xyx)*vec3(.1031,.1030,.0973));
@@ -3972,6 +3972,14 @@ void main(){
 
  vec3 c=surf.rgb;float m=max(c.r,max(c.g,c.b));
  vec3 base=pow(max(c,vec3(.005)),vec3(.92));
+ if(n.z>.93&&course!=3&&chunks==0){
+  for(int j=0;j<6;j++){
+   vec4 shade=seatShade[j];
+   vec2 diff=abs(p.xy-shade.xy)-shade.zw;
+   float ring=max(diff.x,diff.y);
+   if(ring<0.)base*=ring< -5.?.53:.75;
+  }
+ }
  float glaze=fl==5?.21:.062;
  vec3 ambient=mix(vec3(.165,.28,.35),vec3(.235,.285,.334),night);
  vec3 glow=vec3(0.);
@@ -4042,7 +4050,7 @@ function mapProgram(g){
   const s=g.createShader(stage);g.shaderSource(s,source);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(program,s)
  }
  g.linkProgram(program);if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program));
- const u={program};for(const k of 'model eye rightward forward upward zoom atlas indexedPalette city fish depthAtlas flags gateway period contact lamps tints clock rows night volt muzzle flash alert chunks ruptureAtlas'.split(' '))u[k]=g.getUniformLocation(program,k);
+ const u={program};for(const k of 'model eye rightward forward upward zoom atlas indexedPalette city fish depthAtlas flags gateway period contact seatShade lamps tints clock rows night volt muzzle flash alert chunks ruptureAtlas'.split(' '))u[k]=g.getUniformLocation(program,k);
  return u
 }
 async function decodeMap(data){
@@ -4061,7 +4069,7 @@ function walkEdge(nav,from,key){
  const offset=Math.abs(key-from.k);
  if(offset!==1&&offset!==nav.w)return null;
  let best=null,rise=24.11;
- for(const v of nav.rimLinks?.get(from.i)||from.next){
+ for(const v of nav.floorLinks?.get(from.i)||nav.rimLinks?.get(from.i)||from.next){
   if(v.k!==key||Math.abs(from.z-v.z)>=rise||Math.abs(from.x-v.x)+Math.abs(from.y-v.y)>8.01)continue;
   best=v;rise=Math.abs(from.z-v.z)
  }
@@ -4103,6 +4111,7 @@ function walkFloor(g,dx,dy){
  }
  const nav=g.nav,ux=dx/len,uy=dy/len;
  const legal=q=>q&&(!g.sea||q.access);
+ releaseSeat(g);
  let origin=nav.at(g.x,g.y,g.z);
  if(!legal(origin)){
   // A scripted drop or a restored save may straddle two storeys. Recover
@@ -4129,6 +4138,8 @@ function walkFloor(g,dx,dy){
   }
   return true
  };
+ const obstructed=furnitureBlock(nav,g.x+dx,g.y+dy,g.z);
+ if(obstructed&&skirtSeat(g,obstructed,ux,uy,len,valid))return;
  const test=(vx,vy,reverse=false)=>{
   let x=g.x,y=g.y,p=origin;
   for(let i=0;i<2;i++){
@@ -4309,6 +4320,86 @@ function joinStudy(scene,makeMesh){
 // original arbitrary triangle boundaries. Authored steps, transparent masks and
 // moving leaves have their own stages and never go through the general mesh bake.
 // District graphics are assembled from the same flat sectors as the map.
+// Rounded groups let movement pass over the joints between a table and its tucked chairs.
+// Only the movement grid is masked. Eye rays still cross over a tabletop.
+const floorFurniture={"1":[[-2952,-1872,998.0,1,"cafe",26,47],[-3736,-1240,819.2,1,"cafe",26,47],[-3720,-1928,819.2,2,"cafe",47,26],[-4176,-2504,614.0,2,"lounge",51,18],[-1248,-552,-90.0,2,"cafe",47,26],[1016,2408,-314.0,3,"office",33,36],[-288,1328,-19.2,1,"office",33,36],[-1632,-312,-90.0,0,"writing",36,33],[-2168,-1736,771.2,3,"work",19,38],[-104,1544,160.0,2,"writing",36,33],[-3632,-2344,614.0,0,"work",38,19],[-5608,-2312,614.0,2,"office",36,33],[-5264,-2096,614.0,0,"rest",38,14],[-2600,-832,998.0,0,"rest",38,14],[168,2072,-211.2,2,"work",38,19],[-264,608,-19.2,1,"lounge",18,51],[-104,112,-19.2,3,"rest",14,38],[-2248,-344,76.8,0,"work",38,19],[104,2472,-211.2,1,"lounge",18,51],[-176,2168,-211.2,0,"office",36,33]],"2":[[-8944,-776,3212.8,0,"rest",38,14],[-9248,-1344,3046.0,2,"rest",38,14],[-10664,-2552,3379.2,2,"rest",38,14],[-10880,-120,3212.8,2,"surgery",39,18],[-10912,-664,3219.2,0,"writing",36,33],[-9320,-1088,3046.0,0,"surgery",39,18],[-10776,-1656,3212.8,1,"work",19,38],[-10112,-1768,3212.8,3,"rest",14,38],[-8608,-784,3046.0,3,"rest",14,38],[-8808,-2024,3046.0,3,"surgery",18,39],[-12936,-184,3203.2,3,"rest",14,38],[-9664,-200,3212.8,3,"work",19,38],[-7920,-1096,3212.8,2,"work",38,19]],"3":[[-1360,-1888,-96.0,1,"mess",39,40],[336,1528,-294.0,1,"office",33,36],[-1576,-1960,-96.0,3,"mess",39,40],[456,936,-352.8,3,"tap",27,39],[-3096,2152,-454.0,0,"cafe",47,26],[-1896,728,-428.8,2,"work",38,19],[-3312,1864,-454.0,0,"mess",40,39],[1488,-2384,122.0,3,"cafe",26,47],[-32,2360,190.0,2,"tap",39,27],[-656,2704,-294.0,2,"work",38,19],[-592,392,-294.0,0,"work",38,19],[-256,1192,268.8,0,"rest",38,14],[-3048,2192,-659.2,0,"work",38,19],[-2888,1736,-454.0,1,"office",33,36],[-384,992,-64.0,3,"cafe",26,47],[1928,-2128,-51.2,3,"writing",33,36],[-3072,1576,-454.0,3,"rest",14,38],[-320,1432,-64.0,1,"writing",33,36],[-312,280,268.8,0,"cafe",47,26],[-1112,696,-428.8,0,"office",36,33],[-3192,2624,-659.2,0,"rest",38,14],[456,2800,-294.0,0,"tap",39,27],[-40,-688,-64.0,3,"work",19,38],[1312,-2104,122.0,1,"cafe",26,47],[264,1680,268.8,3,"tap",27,39]],"4":[[752,64,-204.8,3,"mess",39,40],[-496,-144,-154.0,3,"mess",39,40],[984,-760,0.0,2,"mess",40,39],[-528,-1032,230.0,1,"rest",14,38],[1376,256,-204.8,1,"rest",14,38],[648,400,0.0,2,"work",38,19],[-1088,-2120,252.8,1,"office",33,36],[1960,752,-208.8,3,"office",33,36],[2368,584,-208.8,2,"rest",38,14],[-592,400,-154.0,1,"writing",33,36],[968,-1128,0.0,3,"mess",39,40],[1016,456,0.0,1,"work",19,38]],"5":[[-6888,-5376,460.8,2,"rest",38,14],[-7320,-5024,460.8,0,"rest",38,14],[-9352,-3304,307.2,3,"office",33,36],[-9352,-3528,307.2,3,"office",33,36],[-8816,-2736,112.8,3,"supper",45,45],[-9104,-2976,112.8,2,"supper",45,45],[-8496,-4808,246.0,0,"rest",38,14],[-8752,-4792,246.0,1,"rest",14,38],[-6184,-6656,460.8,2,"cafe",47,26],[-5928,-6656,460.8,2,"cafe",47,26],[-6632,-3376,250.0,2,"rest",38,14],[-10440,-3280,154.0,0,"writing",36,33],[-6208,-5248,460.8,1,"mess",39,40],[-9104,-1160,35.2,1,"cafe",26,47],[-8176,-7672,339.2,2,"lounge",51,18],[-5040,-5256,383.2,1,"rest",14,38],[-4144,-4968,383.2,0,"writing",36,33],[-10200,-5056,154.0,2,"cafe",47,26],[-10264,-2864,154.0,2,"rest",38,14],[-7840,-3680,147.2,3,"mess",39,40],[-6952,-6512,460.8,1,"cafe",26,47],[-7136,-3632,147.2,3,"rest",14,38],[-10384,-4304,154.0,1,"surgery",18,39],[-10912,-3808,154.0,3,"office",33,36]],"6":[[-3704,-2560,614.0,0,"work",38,19],[-3224,-3200,614.0,3,"work",19,38],[-1120,-4184,554.0,2,"mess",40,39],[-880,-3944,554.0,3,"mess",39,40],[-1136,-4744,554.0,0,"mess",40,39],[-3544,-3312,614.0,1,"tap",27,39],[-2216,-1912,684.8,0,"tap",39,27],[-2144,-3928,666.0,1,"mess",39,40],[-2224,-2112,384.0,0,"cafe",47,26],[-2280,-1856,384.0,2,"work",38,19],[-2144,-5376,712.0,1,"mess",39,40],[-1504,-3304,666.0,2,"work",38,19],[-3064,-2448,614.0,3,"tap",27,39],[-2120,-2872,666.0,1,"cafe",26,47],[-896,-1280,410.0,3,"work",19,38],[-2672,-2288,512.0,2,"work",38,19]],"7":[[-88,312,-410.0,1,"lounge",18,51],[424,312,-410.0,0,"lounge",51,18],[-1504,-1000,-190.0,2,"supper",45,45],[-1248,-792,-190.0,3,"supper",45,45],[2128,-336,-288.0,0,"lounge",51,18],[1840,-352,-288.0,0,"lounge",51,18],[-2128,-528,-156.8,3,"cafe",26,47],[4056,-1824,-326.0,3,"tap",27,39],[1256,1560,-548.0,1,"tap",27,39],[56,1544,-460.0,0,"cafe",47,26],[2184,-2592,-378.0,2,"lounge",51,18],[1464,472,-410.0,0,"tap",39,27],[-904,1536,-467.2,0,"lounge",51,18],[-1368,-1704,-563.2,3,"tap",27,39],[1312,-1240,-211.2,1,"work",19,38],[2424,-1616,-326.0,0,"cafe",47,26],[3048,-456,-288.0,1,"cafe",26,47],[-504,-1440,-492.8,3,"cafe",26,47]],"8":[[-8,-3384,179.2,2,"work",38,19],[2904,-4424,-294.4,1,"office",33,36],[-328,-704,179.2,0,"office",36,33],[-2048,-3768,-190.4,3,"work",19,38],[-2064,1208,331.2,2,"office",36,33],[-368,-4320,-230.4,1,"mess",39,40],[904,-1064,179.2,2,"office",36,33],[-432,-8800,-281.6,2,"work",38,19],[1888,-3912,-294.4,1,"work",19,38],[-2136,-760,179.2,0,"mess",40,39],[2712,-4280,-294.4,2,"office",36,33],[-392,-6960,-230.4,1,"work",19,38],[-288,-3800,-230.4,0,"office",36,33],[-5032,1280,331.2,1,"mess",39,40],[3040,-4704,-265.6,1,"work",19,38],[-208,-6480,-230.4,1,"office",33,36],[-192,-7288,-230.4,3,"work",19,38],[-2240,-3296,179.2,1,"office",33,36]],"10":[[416,6192,1568.0,3,"supper",45,45],[304,6416,1568.0,0,"supper",45,45],[1928,4416,116.8,1,"lounge",18,51],[-568,1304,94.0,0,"lounge",51,18],[-432,3960,94.0,0,"writing",36,33],[336,3720,563.2,1,"lounge",18,51],[840,4032,128.0,3,"writing",33,36],[-688,4128,550.0,0,"cafe",47,26],[-856,-3144,-463.2,2,"cafe",47,26],[848,5504,1568.0,3,"lounge",18,51],[-552,2472,94.0,2,"supper",45,45],[-648,368,94.0,1,"lounge",18,51],[-848,-2240,-490.0,0,"cafe",47,26],[768,4136,1244.0,2,"cafe",47,26],[488,4992,128.0,0,"lounge",51,18],[-720,3280,94.0,1,"writing",33,36],[376,-936,7.2,2,"cafe",47,26],[-392,-824,7.2,3,"cafe",26,47],[-1376,-1648,-192.0,3,"cafe",26,47],[-872,1800,94.0,2,"writing",36,33],[-136,1960,94.0,0,"writing",36,33]],"11":[[2416,-2920,-6.0,1,"mess",39,40],[2416,-2520,-6.0,1,"mess",39,40],[4568,-1160,-44.8,0,"lounge",51,18],[4856,-1432,-44.8,2,"lounge",51,18],[2296,-7000,692.8,0,"lounge",51,18],[1984,-4576,-348.8,2,"lounge",51,18],[3968,-552,108.8,2,"rest",38,14],[1168,-1736,-6.0,3,"mess",39,40],[4576,-352,118.0,2,"lounge",51,18],[3384,-6928,692.8,2,"lounge",51,18],[3632,-4360,-6.0,3,"lounge",18,51],[-440,-560,-99.2,2,"writing",36,33],[2560,-352,-6.0,0,"lounge",51,18],[2144,-1768,-6.0,3,"mess",39,40],[1112,-488,-6.0,2,"writing",36,33],[3432,-5640,386.0,1,"writing",33,36],[1968,-5992,-1951.2,1,"rest",14,38],[4800,-2088,-44.8,3,"rest",14,38],[3808,-2216,-44.8,2,"rest",38,14],[2672,-1744,-6.0,2,"writing",36,33],[984,-1152,-6.0,2,"writing",36,33]],"12":[[368,-2440,-346.0,3,"work",19,38],[368,-2200,-346.0,3,"work",19,38],[1360,608,-268.8,3,"office",33,36],[1880,-2312,-346.0,2,"work",38,19],[-944,-512,-512.0,0,"work",38,19],[-1560,-952,-384.0,0,"office",36,33],[2872,-592,-492.8,1,"work",19,38],[568,-1616,-346.0,2,"surgery",39,18],[-376,-696,-512.0,3,"rest",14,38],[-1504,-1928,-346.0,2,"office",36,33],[1144,-2192,-346.0,0,"work",38,19],[-3192,-160,-666.0,2,"surgery",39,18],[-1768,-112,-512.0,3,"office",33,36],[400,416,-358.0,2,"work",38,19],[-1520,-696,-560.0,2,"work",38,19]],"13":[[248,96,-51.2,3,"office",33,36],[-16,32,-51.2,0,"office",36,33],[144,-1920,52.8,0,"rest",38,14],[-96,-1920,52.8,0,"rest",38,14],[-8,1392,51.2,1,"surgery",18,39],[280,1584,51.2,3,"surgery",18,39],[-840,-624,2.0,0,"office",36,33],[1000,232,96.0,3,"work",19,38],[-984,-104,102.0,1,"rest",14,38],[-744,744,102.0,3,"rest",14,38],[552,-928,52.8,1,"work",19,38],[1352,184,96.0,1,"work",19,38],[2832,-536,-24.0,3,"office",33,36],[2080,-568,-24.0,2,"surgery",39,18],[712,-248,102.0,3,"rest",14,38],[-632,-1456,2.0,3,"rest",14,38],[160,-1296,52.8,0,"rest",38,14],[280,848,51.2,3,"rest",14,38],[-1832,32,166.0,1,"rest",14,38],[2544,-400,-24.0,2,"work",38,19]],"14":[[328,-112,-387.2,2,"surgery",39,18],[544,-16,-387.2,1,"rest",14,38],[-88,-600,-323.2,1,"rest",14,38],[-88,536,-323.2,1,"rest",14,38]]};
+function furnitureDistance(f,x,y){
+ const u=Math.max(0,Math.abs(x-f.x)-f.rx),v=Math.max(0,Math.abs(y-f.y)-f.ry);
+ return u*u+v*v
+}
+function seatGrid(scene,nav,n){
+ const list=scene.seating=[],near=nav.seating=new Map(),bypass=nav.floorLinks=new Map();
+ for(const [x,y,z,rot,style,w,h] of floorFurniture[n]||[]){
+  const set={x,y,z,rot,style,rx:w-8,ry:h-8,index:list.length};
+  list.push(set);
+  for(let j=-Math.ceil((h+38)/8);j<=Math.ceil((h+38)/8);j++){
+   for(let i=-Math.ceil((w+38)/8);i<=Math.ceil((w+38)/8);i++){
+    const p=nav.hit(nav.key(x+8*i,y+8*j),z,2);
+    if(!p)continue;
+    const d=furnitureDistance(set,p.x,p.y);
+    if(d>=43*43)continue;
+    near.set(p.i,set);
+    if(d<39*39)nav.wide[p.i]=0;
+    if(d<25*25){nav.room[p.i]=0;nav.blocked[p.i]=2}
+    if(d<21*21)p.furniture=true;
+   }
+  }
+ }
+ // Route planning uses the free side of the curve. Retain the continuous
+ // floor beneath the rim for sub-cell movement instead of a staircase edge.
+ for(const i of near.keys()){
+  const p=nav.pts[i];
+  if(p.furniture||p.next.some(q=>q.furniture)){
+   bypass.set(i,p.next);
+   p.next=p.next.filter(q=>!q.furniture)
+  }
+ }
+}
+function furnitureBlock(nav,x,y,z){
+ if(!nav?.seating)return;
+ const p=nav.at(x,y,z),s=p&&nav.seating.get(p.i);
+ if(s&&Math.abs(z-s.z)<22&&furnitureDistance(s,x,y)<20*20-.001)return s
+}
+// If an earlier save was made inside a new object, favour the nearest unoccupied
+// floor on the same storey. This never moves an objective or crosses a partition.
+function releaseSeat(g){
+ const nav=g.nav;
+ if(!furnitureBlock(nav,g.x,g.y,g.z))return;
+ let free=null,cost=Infinity;
+ const k=nav.key(g.x,g.y);
+ for(let y=-10;y<=10;y++)for(let x=-10;x<=10;x++){
+  const p=nav.hit(k+x+y*nav.w,g.z,2);
+  if(!p||p.furniture||nav.blocked[p.i]===2||p.next.length<4||!g.walkGate(p.x,p.y))continue;
+  const d=(g.x-p.x)**2+(g.y-p.y)**2;
+  if(d<cost){cost=d;free=p}
+ }
+ if(free)Object.assign(g,{x:free.x,y:free.y,z:free.z,bearingCache:null,rimRoute:null})
+}
+function skirtSeat(g,obj,ux,uy,len,can){
+ const {min,max,hypot,abs,sign}=Math;
+ const x=g.x-obj.x,y=g.y-obj.y;
+ let nx=x-max(-obj.rx,min(obj.rx,x)),ny=y-max(-obj.ry,min(obj.ry,y));
+ const norm=hypot(nx,ny);
+ if(norm<1)return false;
+ nx/=norm;ny/=norm;
+ const toward=-(ux*nx+uy*ny);
+ if(toward<=0)return false;
+ const t=nx*uy-ny*ux;
+ const prior=g.furnitureSlide;
+ const same=prior?.obj===obj&&prior.until>=g.beat&&ux*prior.x+uy*prior.y>.97;
+ // A head-on approach glides towards the nearer open end. Any steering
+ // immediately chooses the player's preferred side.
+ const side=abs(t)>.055?sign(t):same?prior.side:sign(nx*y-ny*x)||1;
+ const inward=min(norm-20.03,len*toward);
+ const slide=Math.sqrt(max(0,len*len-inward*inward));
+ const step=Math.min(slide,len*(.83+.17*abs(t)));
+ const X=g.x-inward*nx-side*step*ny,Y=g.y-inward*ny+side*step*nx;
+ if(!can(X,Y)||!wallStep(g,g,X,Y,g.z))return false;
+ const q=g.nav.at(X,Y,g.z);
+ if(!q||Math.abs(q.z-g.z)>1)return false;
+ g.furnitureSlide={obj,x:ux,y:uy,side,until:g.beat+2};
+ g.x=X;g.y=Y;g.z=q.z;g.rimRoute=null;return true
+}
 function districtGrid(scene,nav,n){
  const N=nav.pts.length;
  nav.room=new Uint8Array(N).fill(94);nav.wide=new Uint8Array(N).fill(1);nav.blocked=new Uint8Array(N);
@@ -4325,6 +4416,7 @@ function districtGrid(scene,nav,n){
  }
  // Give bearings room to spare on both sides of each corner. The physics
  // grid still has the full walking area for searches and close combat.
+ seatGrid(scene,nav,n);
  const border=new Uint8Array(N),queue=[];
  for(const p of nav.pts)if(p.next.length<4){border[p.i]=1;queue.push(p)}
  for(let i=0;i<queue.length;i++){
@@ -4391,10 +4483,10 @@ function districtFit(g){
  for(const a of places){
   if(!Number.isFinite(a.x+a.y+a.z))continue;
   let q=nav.at(a.x,a.y,a.z);
-  if(!q||q.next.length<4){
+  if(!q||q.furniture||q.next.length<4||furnitureBlock(nav,a.x,a.y,a.z)){
    let score=Infinity,found=null;
    for(const p of nav.pts){
-    if(p.next.length<4)continue;
+    if(p.next.length<4||p.furniture||nav.blocked[p.i]===2)continue;
     const d=(a.x-p.x)**2+(a.y-p.y)**2+5*(a.z-p.z)**2;
     if(d<score){score=d;found=p;if(d<1)break}
    }
@@ -4408,6 +4500,162 @@ function districtFit(g){
 const furniturePlan={"1":{"cases":[[700000,774.0,2284,-314.0,0,-1,"fan"],[700062,-6016.0,-2300,650.0,0,-1,"radio"],[700022,-2224.0,-252,76.8,0,1,"clock"],[700053,-3576.0,-2852,819.2,0,-1,"bottle"],[700015,-12,0.0,-19.2,1,1,"fan"],[700042,-4052,-1000.0,986.0,1,-1,"radio"],[700040,-2174.0,-2012,771.2,0,-1,"clock"],[700010,-242.0,1436,160.0,0,-1,"bottle"],[700057,-4636,-2236.0,614.0,1,1,"fan"],[700036,-3156,-1856.0,998.0,1,-1,"radio"],[700018,-1182.0,-164,-90.0,0,1,"clock"],[700027,-3036,-792.0,998.0,1,-1,"bottle"],[700047,-3960.0,-1716,819.2,0,1,"fan"],[700051,-3466.0,-2252,614.0,0,1,"radio"],[700032,-2492,-1344.0,998.0,1,1,"clock"]],"views":[[[-3068,-504.0,103.8],[592824],-504,0]]},"2":{"cases":[[700000,-7084,-496.0,3078.0,1,-1,"pump"],[700085,-15070.0,36,3082.0,0,1,"scanner"],[700037,-10968.0,-2524,3187.2,0,-1,"vials"],[700055,-9860,160.0,3194.0,1,-1,"cross"],[700072,-12738.0,-556,3248.0,0,1,"pump"],[700047,-8716,-2058.0,3046.0,1,1,"scanner"],[700063,-11196,-668.0,3219.2,1,-1,"vials"],[700009,-8516,-654.0,3046.0,1,1,"cross"],[700023,-9904.0,-1452,3212.8,0,-1,"pump"],[700078,-13756,224.0,3154.0,1,-1,"scanner"],[700042,-9790.0,-2908,3251.2,0,-1,"vials"],[700006,-7704.0,-1060,3212.8,0,-1,"cross"],[700051,-9428,-652.0,3046.0,1,1,"pump"],[700057,-10268,-628.0,3212.8,1,1,"scanner"],[700045,-9946.0,-2212,3046.0,0,-1,"vials"],[700076,-12584.0,-1412,3228.8,0,-1,"cross"],[700028,-10868,-1676.0,3212.8,1,-1,"pump"],[700003,-6740,-1160.0,3206.0,1,1,"scanner"],[700062,-10996,82.0,3212.8,1,-1,"vials"],[700050,-9356,-1564.0,3046.0,1,1,"cross"],[700081,-14184.0,-316,3099.2,0,-1,"pump"]],"views":[]},"3":{"cases":[[700000,-1344.0,3004,-294.0,0,1,"wheel"],[700085,1938.0,-2364,-51.2,0,-1,"bottle"],[700074,-1586.0,-1812,-96.0,0,1,"reel"],[700122,-4418.0,2316,-666.0,0,1,"winch"],[700015,332,560.0,-352.8,1,-1,"wheel"],[700097,-2648.0,532,-428.8,0,-1,"bottle"],[700076,150.0,-1756,-63.2,0,1,"reel"],[700041,-1140,1208.0,268.8,1,-1,"winch"],[700004,236.0,2580,-294.0,0,-1,"wheel"],[700105,-2792.0,2228,-659.2,0,1,"bottle"],[700096,1848.0,-860,172.8,0,1,"reel"],[700065,-512.0,-556,-64.0,0,1,"winch"],[700058,28,1488.0,-64.0,1,1,"wheel"],[700039,-956,282.0,-294.0,1,-1,"bottle"],[700091,828,-2368.0,122.0,1,-1,"reel"],[700019,964,-264.0,-352.8,1,1,"winch"],[700102,-3412,1660.0,-454.0,1,-1,"wheel"],[700090,1140,-1280.0,19.2,1,1,"bottle"],[700051,-326.0,84,268.8,0,-1,"reel"],[700043,-1660.0,716,-428.8,0,-1,"winch"],[700027,-236.0,956,268.8,0,-1,"wheel"],[700067,-716.0,-1804,-63.2,0,1,"bottle"],[700103,-2572,1584.0,-454.0,1,1,"reel"],[700080,2124,-1570.0,-32.0,1,1,"winch"],[700056,-228,1848.0,268.8,1,-1,"wheel"],[700100,-3316.0,900,-428.8,0,1,"bottle"],[700120,-3540.0,2276,-659.2,0,1,"reel"],[700052,-616.0,1132,-64.0,0,1,"winch"],[700008,292.0,1244,-294.0,0,-1,"wheel"],[700017,276,-200.0,-352.8,1,-1,"bottle"]],"views":[[[588,2806.0,-267.0],[2378316],2806,3],[[-3372,1440.0,-427.0],[2010732],1440,3]]},"4":{"cases":[[700000,-776.0,-1236,230.0,0,-1,"reel"],[700020,2226.0,860,-208.8,0,1,"bottle"],[700008,312.0,284,0.0,0,-1,"radio"],[700002,786.0,-1308,0.0,0,-1,"reel"],[700014,-884,-126.0,-154.0,1,-1,"bottle"]],"views":[[[872.0,604,27.0],[285564,288252,291804],872,3]]},"5":{"cases":[[700001,-8364,-7650.0,339.2,1,-1,"palm"],[700081,-8764,-930.0,35.2,1,1,"pump"],[700027,-4154.0,-4836,383.2,0,1,"sprout"],[700067,-10914.0,-3916,154.0,0,-1,"palm"],[700039,-7320.0,-3844,147.2,0,-1,"pump"],[700009,-5988,-6918.0,460.8,1,1,"sprout"],[700031,-8460.0,-5308,246.0,0,-1,"palm"],[700055,-9348,-2968.0,112.8,1,-1,"pump"],[700030,-6588,-4972.0,460.8,1,1,"sprout"],[700015,-7020.0,-6308,460.8,0,1,"palm"],[700069,-9325.33,-3860,307.2,0,-1,"pump"],[700029,-7508,-5396.0,460.8,1,-1,"sprout"],[700082,-8100.0,-3236,147.2,0,-1,"palm"],[700004,-6988,-7156.0,460.8,1,-1,"pump"],[700042,-6604.0,-3540,250.0,0,-1,"sprout"],[700083,-8724,-4544.0,246.0,1,-1,"palm"],[700051,-8724,-3677.33,147.2,1,-1,"pump"],[700007,-6086.67,-7660,460.8,0,-1,"sprout"],[700071,-9520.0,-3164,307.2,0,1,"palm"],[700065,-11108,-3400.0,154.0,1,-1,"pump"]],"views":[[[-5708,-6496.0,487.8],[1311432,198420],-6496,1],[[-10872.0,-3652,181.0],[1156896],-10872,1]]},"6":{"cases":[[700000,-2126.0,-5524,712.0,0,-1,"radio"],[700043,-3034.0,-1260,410.0,0,1,"sprout"],[700021,-1006.0,-3132,666.0,0,1,"bottle"],[700029,-3664.0,-3476,614.0,0,-1,"palm"],[700048,-918.0,-1420,410.0,0,-1,"radio"],[700004,-700,-4746.0,554.0,1,1,"sprout"],[700018,-2260,-3918.0,666.0,1,-1,"bottle"],[700037,-2066.0,-2420,384.0,0,-1,"palm"],[700033,-3342.0,-2284,614.0,0,1,"radio"],[700039,-2124,-1392.0,384.0,1,1,"sprout"],[700016,-2356.0,-3020,666.0,0,-1,"bottle"],[700013,-1924,-4676.0,666.0,1,1,"palm"]],"views":[[[-3852,-2697.6,641.0],[484632,487224,488952],-2698,1]]},"7":{"cases":[[700000,-376.0,1332,-460.0,0,-1,"fan"],[700066,3567.2,-1828,-326.0,0,-1,"clock"],[700035,-822.0,-1764,-492.8,0,-1,"radio"],[700011,1978.4,228,-288.0,0,1,"fan"],[700028,-2416.0,-316,-156.8,0,1,"clock"],[700059,1502.0,-1548,-211.2,0,-1,"radio"],[700045,-224.0,-180,-204.8,0,1,"fan"],[700008,1708,1538.0,-548.0,1,1,"clock"],[700070,2532,-2608.0,-378.0,1,1,"radio"],[700077,3046.0,-708,-288.0,0,-1,"fan"],[700017,-1276,-484.0,-190.0,1,1,"clock"],[700055,603.0,-1012,-288.0,0,-1,"radio"],[700003,560.0,1532,-460.0,0,1,"fan"],[700053,1652,-648.0,-288.0,1,-1,"clock"],[700014,108,556.0,-410.0,1,-1,"radio"],[700048,1133.0,28,-288.0,0,-1,"fan"],[700062,2252.0,-1244,-326.0,0,1,"clock"],[700034,-1570.0,-1460,-563.2,0,1,"radio"],[700021,-890.0,-828,-460.8,0,1,"fan"],[700023,-1700,-1036.0,-190.0,1,-1,"clock"]],"views":[[[-1254.0,-1164,-163.0],[539604],-1254,0]]},"8":{"cases":[[700000,-2364.0,1100,331.2,0,-1,"wheel"],[700077,-900,-8810.0,-281.6,1,-1,"pump"],[700044,2212,-3314.0,-294.4,1,1,"coil"],[700065,-2540,-3774.0,-190.4,1,-1,"wheel"],[700029,-324,-1319.0,179.2,1,-1,"pump"],[700069,-428,-6286.0,-230.4,1,-1,"coil"],[700056,-132,-3792.0,-230.4,1,1,"wheel"],[700013,-2396,-1022.0,179.2,1,-1,"pump"],[700054,3420,-4702.0,-265.6,1,1,"coil"],[700022,898.0,-620,179.2,0,1,"wheel"],[700024,-324,-2603.0,179.2,1,-1,"pump"],[700068,-428,-7482.0,-230.4,1,-1,"coil"],[700060,-1441.33,-3988,-190.4,0,-1,"wheel"],[700009,-2044,-137.33,179.2,1,1,"pump"],[700052,2508.0,-4532,-294.4,0,-1,"coil"],[700038,-2054.0,-3404,179.2,0,-1,"wheel"],[700047,1764,-4078.0,-294.4,1,-1,"pump"],[700036,-716.0,-3332,179.2,0,-1,"coil"],[700076,-100,-8602.0,-281.6,1,1,"wheel"]],"views":[[[248.0,-3332,206.2],[449280],248,2],[[-1814.7,-3804,-163.4],[1074252],-1815,2]]},"10":{"cases":[[700000,-874.0,-3260,-463.2,0,-1,"palm"],[700070,410.67,6564,1568.0,0,1,"radio"],[700024,-668,1786.0,94.0,1,1,"clock"],[700064,2060,3528.0,332.8,1,1,"fan"],[700017,490.0,-1036,7.2,0,-1,"palm"],[700034,-1700,4056.0,346.0,1,-1,"radio"],[700037,156.0,3956,128.0,0,1,"clock"],[700010,-1668,-1680.0,-192.0,1,-1,"fan"],[700013,84,-2176.0,-180.8,1,1,"palm"],[700066,484,5338.0,1568.0,1,-1,"radio"],[700019,-716,-832.0,7.2,1,-1,"clock"],[700058,1934.0,4540,116.8,0,1,"fan"],[700031,-484,3012.0,94.0,1,1,"palm"],[700053,820,4400.0,1244.0,1,-1,"radio"],[700006,-1464.0,-2404,-490.0,0,-1,"clock"],[700035,-988,4062.0,550.0,1,-1,"fan"],[700021,-316.0,964,94.0,0,-1,"palm"],[700009,-696.0,-1764,-192.0,0,-1,"radio"]],"views":[[[948,4244.0,155.0],[914820],4244,0]]},"11":{"cases":[[700000,-602.0,-668,-99.2,0,-1,"radio"],[700064,2710.0,-7556,488.0,0,-1,"wheel"],[700021,4844,-1664.0,-44.8,1,1,"cross"],[700042,2508,-4180.0,-348.8,1,-1,"radio"],[700040,2396,-370.0,-6.0,1,-1,"wheel"],[700008,932,-2516.0,-6.0,1,-1,"cross"],[700068,3252.0,-2628,-6.0,0,1,"radio"],[700038,4422.0,-4,118.0,0,1,"wheel"],[700065,1836,-6162.0,-1951.2,1,-1,"cross"],[700003,948,-748.0,-6.0,1,-1,"radio"],[700057,3780,-6762.0,692.8,1,1,"wheel"],[700016,2308,-1638.0,-6.0,1,1,"cross"],[700018,4542.29,-2860,-44.8,0,-1,"radio"],[700049,1924,-4990.0,-1951.2,1,-1,"wheel"],[700025,3756,-1324.0,-44.8,1,-1,"cross"],[700013,1968.8,-2852,-6.0,0,-1,"radio"],[700062,1684,-7272.0,488.0,1,1,"wheel"]],"views":[[[2250.0,-4188,-321.8],[758796],2250,3]]},"12":{"cases":[[700000,-2116.0,-172,-512.0,0,-1,"vials"],[700061,2948.0,-996,-492.8,0,-1,"scanner"],[700026,-140,-2492.0,-346.0,1,-1,"coil"],[700073,440.0,684,-358.0,0,1,"pump"],[700035,1914.0,-2460,-346.0,0,-1,"vials"],[700019,-1740,-1914.0,-346.0,1,-1,"scanner"],[700059,1396,-830.0,-358.0,1,-1,"coil"],[700012,-676.0,-972,-384.0,0,1,"pump"],[700051,1668,282.0,-268.8,1,1,"vials"],[700043,372.0,-1428,-346.0,0,1,"scanner"],[700069,332,-276.0,-358.0,1,-1,"coil"],[700046,1292,-1756.0,-346.0,1,1,"pump"],[700013,-1614.0,-844,-384.0,0,1,"vials"],[700029,786.0,-2420,-346.0,0,-1,"scanner"],[700014,-1086.29,-2428,-346.0,0,-1,"coil"],[700066,1049.0,-188,-358.0,0,1,"pump"],[700055,924,352.0,-268.8,1,-1,"vials"],[700008,-1536.0,-508,-560.0,0,1,"scanner"]],"views":[[[-1612,-1394.0,-357.0],[294504],-1394,2]]},"13":{"cases":[[700000,2764.0,-300,-24.0,0,1,"scanner"],[700062,-1784.0,148,166.0,0,1,"clock"],[700025,200.0,-2372,52.8,0,-1,"bottle"],[700051,492,1638.0,51.2,1,1,"scanner"],[700013,368.0,-324,-51.2,0,1,"clock"],[700045,-974.0,-1220,2.0,0,-1,"bottle"],[700055,-964,1316.0,102.0,1,-1,"scanner"],[700060,-588,-94.0,102.0,1,1,"clock"],[700019,756,-1236.0,52.8,1,1,"bottle"],[700003,982.0,380,96.0,0,1,"scanner"],[700001,1820,-574.0,-24.0,1,-1,"clock"],[700057,-138.0,732,51.2,0,-1,"bottle"],[700036,-852,-2056.0,2.0,1,-1,"scanner"],[700034,-76,-1290.0,52.8,1,-1,"clock"],[700064,-192.0,1404,51.2,0,-1,"bottle"],[700012,-136.0,-572,138.0,0,-1,"scanner"]],"views":[[[-1932,-8.0,193.0],[992628],-8,0]]},"14":{"cases":[[700000,-868,0.0,-410.0,1,-1,"coil"],[700010,684,-526.0,-387.2,1,1,"vials"],[700012,196.0,652,-323.2,0,1,"pump"],[700007,-280.0,-652,-323.2,0,-1,"coil"]],"views":[]}};
 // All measurements use the same units as the floor grid. In each alcove x runs
 // along the sill, y goes back into the wall and z rises from its brass shelf.
+// Fixed-palette, cut-corner furniture. Each complete set is one culled draw call.
+// All dimensions here are player units. Chair seats are 18, tabletops 31 and eye level 62.
+function buildRoomFurniture(scene,mesh){
+ const pair=[-1,1],wood=8,iron=5,ebony=9,brass=21,bright=2,red=17,green=18,linen=20,teal=16;
+ for(const obj of scene.seating){
+  const {x,y,z,rot,style,index}=obj;
+  const c=[1,0,-1,0][rot],s=[0,1,0,-1][rot],v=[],f=[],bounds=[1e8,1e8,1e8,-1e8,-1e8,-1e8];
+  const variant=(Math.abs(x/8)+Math.abs(y/8)+index*3)%5;
+  let px=0,py=0,C=1,S=0;
+  function frame(x,y,t){
+   px=x;py=y;C=[1,0,-1,0][t];S=[0,1,0,-1][t]
+  }
+  function vertex(m,X,Y,h,u,t){
+   const a=px+X*C-Y*S,b=py+X*S+Y*C;
+   const dx=c*a-s*b,dy=s*a+c*b;
+   if(Math.abs(dx)>obj.rx+8.05||Math.abs(dy)>obj.ry+8.05||h<0||h>60)throw Error('Outside footprint '+style+' '+[dx,dy,h]);
+   const point=[2.5*(x+dx),-2.5*(y+dy),2.5*(z+h)];
+   for(let i=0;i<3;i++){bounds[i]=Math.min(bounds[i],point[i]);bounds[i+3]=Math.max(bounds[i+3],point[i])}
+   v.push(...point,u,t,m)
+  }
+  function solid(m,X,Y,h,w,d,H,cut=0){
+   const a=w*.5,b=d*.5,k=Math.min(a*.94,b*.94,cut);
+   const verts=k>0?[[-a+k,-b],[a-k,-b],[a,-b+k],[a,b-k],[a-k,b],[-a+k,b],[-a,b-k],[-a,-b+k]]:
+    [[-a,-b],[a,-b],[a,b],[-a,b]];
+   const n=verts.length;
+   for(const up of [0,1]){
+    const i=v.length/6;
+    for(const [x,y] of verts)vertex(m,X+x,Y+y,h+H*up,.5+x*.96/w,.5-y*.96/d);
+    if(up||h>.01)for(let j=1;j<n-1;j++)f.push(i,i+j,i+j+1)
+   }
+   for(let j=0;j<n;j++){
+    const i=v.length/6,[a,b]=verts[j],[A,B]=verts[(j+1)%n];
+    const u=Math.max(.16,Math.min(.97,Math.hypot(a-A,b-B)/32)),t=Math.max(.15,Math.min(.97,H/27));
+    vertex(m,X+a,Y+b,h,.02,t);vertex(m,X+A,Y+B,h,u,t);
+    vertex(m,X+A,Y+B,h+H,u,.02);vertex(m,X+a,Y+b,h+H,.02,.02);
+    f.push(i,i+1,i+2,i,i+2,i+3)
+   }
+  }
+  const stool=(X,Y)=>{
+   solid(iron,X,Y,0,17,17,2,5);solid(brass,X,Y,2,4,4,19);
+   solid(ebony,X,Y,21,19,19,2,5);solid(red,X,Y,23,20,20,5,6)
+  };
+  function chair(X,Y,turn,cloth){
+   frame(X,Y,turn);
+   for(const i of pair)for(const j of pair)solid(4,i*8,j*8,0,2.9,2.9,j>0?40:16);
+   solid(wood,0,0,14,21,21,3);solid(cloth,0,-1,17,20,18,3);
+   solid(brass,0,8,26,19,3,1.6);solid(cloth,0,8,27.6,15,2.6,11);
+   solid(wood,0,8,38.6,22,4,3.4);
+   frame(0,0,0)
+  }
+  function lamp(X,Y,h){
+   solid(brass,X,Y,h,12,9,2);solid(brass,X,Y,h+2,2,2,12);
+   solid(13,X,Y,h+14,14,6,2);solid(green,X,Y,h+16,17,9,5,2);solid(brass,X,Y,h+21,11,6,1)
+  }
+  function glass(X,Y,h){
+   solid(20,X,Y,h,3.9,3.9,5,1.1);solid(9,X,Y,h+5,3.1,3.1,.25)
+  }
+  function bottle(X,Y,h){
+   solid(teal,X,Y,h,5,5,9);solid(linen,X,Y,h+3,5.3,5.3,3);
+   solid(teal,X,Y,h+9,2.6,2.6,5);solid(19,X,Y,h+14,3,3,1.4)
+  }
+  function notes(X,Y,h){
+   solid(19,X,Y,h,16,11,1.3);solid(linen,X+1,Y-1,h+1.3,13,10,.58);
+   solid(4,X+3,Y-2,h+2,.9,8,.9)
+  }
+  if(style==='cafe'||style==='supper'){
+   const cloth=variant===1?teal:red;
+   solid(ebony,0,0,0,29,29,3,8);solid(brass,0,0,3,7,7,24);solid(wood,0,0,27,26,26,2,8);
+   solid(brass,0,0,29,48,48,1.9,14);
+   solid(style==='cafe'?wood:11,0,0,30.9,47,47,2.1,13.7);
+   chair(34,0,3,cloth);chair(-34,0,1,cloth);
+   if(style==='supper'){chair(0,33,0,cloth);chair(0,-33,2,cloth)}
+   if(variant!==3)bottle(1,6,33);
+   glass(-12,-4,33);
+   if(variant!==2)glass(10,1,33);
+   if(variant%2===0)solid(20,0,-10,33,11,11,.8,3.2)
+  }else if(style==='office'||style==='writing'){
+   const oak=style==='office'?4:8;
+   for(const j of pair){
+    if(j<0||style==='office'){
+     solid(oak,j*25,9,1,16,28,29);
+     solid(ebony,j*25,9,0,14,25,2);
+     for(let k=0;k<3;k++){
+      solid(wood,j*25,-5.6,4+k*8,14,1.5,7);
+      solid(2,j*25,-6.8,7+k*8,6,1.5,1.4)
+     }
+    }else for(const r of pair)solid(4,j*27,9+r*12,0,4,4,30)
+   }
+   solid(wood,0,21,11,38,4,19);solid(brass,0,9,30,70,34,1.4);solid(oak,0,9,31.4,72,36,2.6);
+   solid(18,0,8,34,32,18,.4);notes(-2,7,34.4);
+   lamp(-23,17,34);if(variant%2===0)glass(21,5,34);
+   chair(style==='office'?1:5,-21,2,style==='office'?red:green)
+  }else if(style==='rest'||style==='lounge'){
+   const sofa=style==='lounge',width=sofa?65:73,mid=sofa?-17:0,cloth=sofa?red:variant===3?18:4;
+   for(const i of pair){
+    const end=mid+i*(width/2-5);
+    for(const j of pair)solid(ebony,end,j*9,0,4,4,16);
+    solid(4,end,10,15,4,3,25);
+    solid(brass,end,-8,15,3,3,10);solid(wood,end,0,25,4,24,3)
+   }
+   solid(4,mid,0,13,width,24,4);
+   if(sofa){
+    solid(wood,mid,12,16,width-3,6,28);
+    for(const j of pair){
+     solid(cloth,mid+j*12.8,7,20,25,6,21,1.7);
+     solid(cloth,mid+j*12.8,-3,17,25,21,4,2.1)
+    }
+    solid(brass,mid,10,44,width-3,7,1.5);
+    solid(4,33,0,0,20,20,3);solid(brass,33,0,3,6,6,21);
+    solid(wood,33,0,24,26,26,3,6);lamp(33,0,27)
+   }else{
+    solid(8,mid,0,17,60,21,2);
+    for(let j=0;j<3;j++)solid(cloth,mid,10,22+6*j,72,3.5,4.5);
+    solid(brass,mid,10,39,74,4,1.6)
+   }
+  }else if(style==='surgery'){
+   for(let i of pair){
+    for(let j of pair){
+     solid(9,31*i,12*j,0,5,4,5);solid(5,31*i,12*j,5,2.6,2.6,22)
+    }
+    solid(5,36*i,0,25,2,33,13)
+   }
+   solid(6,0,0,9,65,26,2);solid(5,0,0,26,74,34,3);
+   solid(20,0,0,29,69,31,4);solid(11,-24,0,33,15,25,4,3);
+   solid(variant%2?16:12,12,0,33,28,32,1.1);
+   for(let j of pair)solid(variant%2?16:12,12,16*j,22,28,1,12)
+  }else if(style==='mess'){
+   for(let i of pair){
+    solid(4,27*i,0,0,6,26,28);
+    for(let j of pair)solid(iron,27*i,30*j,0,5,13,16)
+   }
+   solid(iron,0,0,6,56,5,5);
+   solid(8,0,0,28,80,34,4);
+   for(let j of pair){
+    solid(4,0,30*j,16,79,15,3);
+    solid(iron,17*j,-3*j,32,18,12,.85);glass(17*j+5,-3*j,33)
+   }
+   if(variant<2)bottle(0,9,32)
+  }else if(style==='tap'){
+   solid(4,0,12,0,70,22,36);solid(19,0,12,5,72,23,3);
+   solid(brass,0,12,36,78,27,2);solid(8,0,12,38,78,27,3);
+   for(const q of pair){stool(20*q,-16);glass(20*q,6,41)}
+   bottle(6,14,41);bottle(-5,12,41)
+  }else if(style==='work'){
+   for(let i of pair)for(let j of pair)solid(iron,i*33,j*13,0,4,4,32);
+   solid(10,0,0,7,70,29,3);solid(5,0,0,30,75,35,4);solid(8,0,0,34,76,36,2);
+   solid(12,-17,5,36,26,16,9);solid(9,-17,5,45,26,16,1);solid(12,-17,5,46,24,14,3);
+   solid(2,-17,-3.6,42,4,1.6,5);solid(9,-17,5,49,10,3,2);
+   solid(21,17,0,36,7,6,6);solid(5,17,0,42,16,8,6);
+   for(const i of pair)solid(iron,17+i*6,0,48,4,9,5)
+  }else throw Error('Missing furniture '+style);
+  const name='Furniture '+style;
+  const key=mesh(name,v,f,bounds,-4200000-index);
+  obj.tris=f.length/3;scene.names[key]=name
+ }
+}
 function furnishDistrict(scene,ward,raw,mesh){
  const {cases,views}=furniturePlan[ward];
  const occupied=new Set();
@@ -4743,7 +4991,7 @@ function wallStep(g,a,x,y,z){
   }
   return true
  }
- if(walls.hit(a,x,y,z,g.removed))return false;
+ if(furnitureBlock(g.nav,x,y,z)||walls.hit(a,x,y,z,g.removed))return false;
  // Door panels are live bodies. Their opening fraction controls the gap,
  // and an actor already within it is always allowed to back out.
  for(const door of walls.doors){
@@ -4797,6 +5045,7 @@ async function buildWorld(view,n){
  if(n===8)joinStudy(scene,makeMesh);
  districtFittings(scene,n,makeMesh);
  furnishDistrict(scene,n,raw,makeMesh);
+ buildRoomFurniture(scene,makeMesh);
  const verts=[],idx=[];let offset=0,count=0;
  for(const [key,[pos,nv,nt]] of Object.entries(scene.models)){
   const source=raw;
@@ -4899,6 +5148,17 @@ function drawMap(view,camera,x,y,z,cy,sy,cp,sp,time,muzzle,show,sprites){
   lamps.set([x+cy*31,y+sy*31,z-14,119],32);
   tints.set([...rgb.map(c=>c*gain*.47),1],32)
  }
+ if(!s.shadeSlots)s.shadeSlots=new Float32Array(24);
+ const slots=s.shadeSlots;slots.fill(-100000);
+ if(s.seating?.length){
+  const near=s.seating.filter(o=>Math.abs(o.z-(z-57))<35&&Math.abs(o.x-x)<650&&Math.abs(o.y-y)<650);
+  const cost=o=>(o.x-x)**2+(o.y-y)**2;
+  near.sort((a,b)=>cost(a)-cost(b));
+  for(let i=0;i<Math.min(6,near.length);i++){
+   const a=near[i];slots.set([a.x+1,a.y+2,a.rx+9,a.ry+9],i*4)
+  }
+ }
+ g.uniform4fv(u.seatShade,slots);
  g.uniform4fv(u.lamps,lamps);g.uniform4fv(u.tints,tints);
  g.bindVertexArray(s.vao);
  const limit=s===worldData[0]?2900:1510,fo=2.0;
@@ -15702,14 +15962,15 @@ window.Welcome=class extends Chapter{
    const path=this.guideRoute(goal);
    return this.bearingCache={id,path,goal:{x:goal.x,y:goal.y,z:goal.z},at:0,issued:this.beat}
   };
-  if(!v||v.id!==id||dist(v.goal,goal)>19||abs(v.goal.z-goal.z)>12)v=refresh();
+  if(!v||v.id!==id||dist(v.goal,goal)>19||abs(v.goal.z-goal.z)>12||
+     v.origin&&Math.hypot(this.x-v.origin.x,this.y-v.origin.y,this.z-v.origin.z)>64)v=refresh();
   let best=Infinity,pos=0;
   for(let j=max(v.at-6,0);j<min(v.at+27,v.path.length);j++){
    const q=v.path[j],dr=dist(q,this)+abs(q.z-this.z)*2.6;
    if(dr<best){best=dr;pos=j}
   }
   if(best>24&&(this.beat>v.issued+2||best>56)){v=refresh();pos=0}
-  v.at=pos;
+  v.at=pos;v.origin={x:this.x,y:this.y,z:this.z};
   const path=v.path;
   if(!path.length){
    if(d<225&&this.clearCourse(this,goal))return mark(goal,rise,{direct:true});
