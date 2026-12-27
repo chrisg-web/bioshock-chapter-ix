@@ -7803,7 +7803,7 @@ window.Encounter=class Encounter{
   if(mode==='end'||mode==='decide')this.wheel=false;
  }
  spawn(x,y,mask=false){
-  const a={x,y,mask,life:mask?115:90,pose:'A',stun:0,cool:0,wind:0,side:x<0?-1:1};
+  const a={x,y,mask,life:mask?144:115,pose:'A',stun:0,cool:0,wind:0,side:x<0?-1:1};
   this.foes.push(a);return a;
  }
  wave(){this.spawn(-105,165);this.spawn(105,165);this.set('fight')}
@@ -8022,18 +8022,18 @@ window.Encounter=class Encounter{
   const d=dist(a,this);
   if(a.wind){
    if(--a.wind===0){
-    a.cool=39;
+    a.cool=29;
     if(!this.hurt&&d<78&&dist(a.mark,this)<45&&this.clearLine(a)){
      this.hp--;this.hurt=18;this.shake=9;this.play('hurt');
      if(!this.hp)this.finish('lost');
     }else this.play('miss');
    }
   }else if(d<64&&!a.cool&&this.clearLine(a)){
-   a.wind=a.mask?12:17;a.mark={x:this.x,y:this.y};a.pose='D';
+   a.wind=a.mask?11:14;a.mark={x:this.x,y:this.y};a.pose='D';
   }else{
    a.pose=d<42?'A':this.beat%12<6?'B':'C';
    const lead=clamp((d-70)/3,0,33)*a.side;
-   this.walk(a,{x:this.x+lead,y:this.y},a.mask?2.9:2.35,41);
+   this.walk(a,{x:this.x+lead,y:this.y},a.mask?3.38:2.98,41);
   }
  }
  ambience(){this.play(this.surgeon?'surgery':['','','tide','ward','lullaby'][this.chapter])}
@@ -8235,6 +8235,7 @@ window.Encounter=class Encounter{
   if(a.flash)a.flash--;
   if(a.wind){
    a.pose='K';
+   if(a.wind>15&&this.clearLine(a))a.mark={x:this.x,y:this.y};
    if(--a.wind===0)a.volley=12;
   }
   if(a.volley){
@@ -8246,13 +8247,13 @@ window.Encounter=class Encounter{
     }
    }
    a.pose='MLNN'[(12-a.volley)%4];
-   if(--a.volley===0){a.cool=53;a.side*=-1}
+   if(--a.volley===0){a.cool=33;a.side*=-1}
    return;
   }
   if(a.wind)return;
   if(a.cool)a.cool--;
   if(!a.cool&&this.clearLine(a)){
-   a.wind=32;a.pose='K';a.flip=false;
+   a.wind=26;a.pose='K';a.flip=false;
    a.mark={x:this.x,y:this.y};this.play('target');
   }else this.trackSurgeon(a);
  }
@@ -8765,7 +8766,7 @@ window.Dive=class Dive extends Encounter{
    }
    if(!score||score==='firstfight'&&t>=910){
     const raider=this.spawn(vent.x,vent.y);
-    raider.life=116;raider.z=147;raider.drop=17;raider.pose='D';
+    raider.life=145;raider.z=147;raider.drop=17;raider.pose='D';
     this.play('clank');
    }
   }else if(!man.life){
@@ -9404,7 +9405,7 @@ window.Chapter=class extends Encounter{
  wet(a){return abs(a.x)<76&&a.y>=145&&a.y<=318}
  electrocute(a,water){
   a.electricHit=true;this.hit(a,water?155:13);a.electricHit=false;this.hitMark=5;
-  if(a.life){a.wind=0;a.stun=a.shocked=85;a.pose='E'}
+  if(a.life){a.wind=0;a.stun=a.shocked=a.daddy||a.fontaine||a.stein?43:68;a.pose='E'}
  }
  injure(from){
   if(this.hurt)return;
@@ -9824,7 +9825,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), pi=Math.PI, TAU=2*pi;
 'use strict';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const clamp=(v,low,high)=>Math.max(low,Math.min(high,v));
-const windup=42, reach=128, hover=58, speed=2.1, tripTime=84;
+const windup=33, reach=152, hover=58, speed=2.68, tripTime=69;
 // Torn conduits over the arch and the stair landing. Each one can be
 // discharged against the bot patrolling that stretch of the escape route.
 const feeds=[{x:361,y:-57,z:81},{x:-62,y:-281,z:89}];
@@ -9953,7 +9954,7 @@ class Security {
      g.security.fade=26;return;
     }
    }
-   if(b.lock>=windup+12){b.cool=60;b.lock=-1}
+   if(b.lock>=windup+12){b.cool=43;b.lock=-1}
   }
  }
  danger(g){return this.bots.some(b=>b.lock>=0&&b.lock<windup&&distance(g,b.mark)<25&&this.clear(g,b))}
@@ -11203,7 +11204,7 @@ window.Garden=class Garden extends Encounter{
   // He can finish a rush under fire. The shielded arm covers part of
   // the suit as he braces, leaving the recovery as the best opening.
   const multiplier=b.vent?1.35:(b.wind && this.tool>=4 ? .64 : 1);
-  b.life=Math.max(0,b.life-Math.ceil(power*multiplier));
+  b.life=Math.max(0,b.life-Math.ceil(power*multiplier*.79));
   // Keep the recent damage visible without filling the entire gauge
   // with the trailing colour during sustained automatic fire.
   b.trail=Math.min(b.trail,b.life+160);
@@ -11297,7 +11298,7 @@ window.Garden=class Garden extends Encounter{
   // and a full warning. A hit or a close dodge always breaks the chain.
   b.followUp=!!b.pressure&&!soaked&&!b.followUp&&!hit&&!b.swipe&&dist(this,b)>100;
   this.play(hit?'strike':b.followUp?'clank':'metal');
-  b.wind=b.rush=0;b.cool=hit?41:51;b.pose='E';
+  b.wind=b.rush=0;b.cool=hit?32:41;b.pose='E';
   if(b.followUp){b.cool=0;return}
   // A missed drill buries itself in the paving. Take the shot as the
   // pressure vents or get in close with a melee weapon.
@@ -11336,7 +11337,7 @@ window.Garden=class Garden extends Encounter{
    this.play('drill');
   }
   if(b.rush){
-   const step=Math.min(b.rush,angry?13:11);
+   const step=Math.min(b.rush,angry?15:13);
    const x=b.x+step*Math.cos(b.heading),y=b.y+step*Math.sin(b.heading);
    b.x=clamp(x,-229,229);b.y=clamp(y,-260,399);
    b.rush-=step;
@@ -11787,7 +11788,7 @@ const officeEquipment=(()=>{
   hurt(b,n){
    if(!b)return;
    if(this.hand==='gun'&&(this.fittings[this.tool]||this.bounty.upgrade===this.tool))n++;
-   b.hits=min(4,b.hits+n-1);this.r.security.strike(this.r,b);this.hitMark=6;
+   b.hits=min(4,b.hits+max(1,Math.ceil(n*.7))-1);this.r.security.strike(this.r,b);this.hitMark=6;
   }
   usePower(){
    if(!this.eve&&this.hypos){this.hypos--;this.eve=5;this.play('fm/eve')}
@@ -11801,7 +11802,7 @@ const officeEquipment=(()=>{
     this.hitMark=5
    }else if(b){
     this.hurt(b,k===1?4:k===2?3:1);
-    if(b.hits<5){b.shortTicks=k===0?119:k===2?45:30;b.tripped=true;b.speed=0}
+    if(b.hits<5){b.shortTicks=k===0?87:k===2?36:25;b.tripped=true;b.speed=0}
    }
   }
   useWeapon(){
@@ -12784,25 +12785,26 @@ window.Welcome=class extends Chapter{
    a.rushing--;
    if(d<79&&clear&&abs(atan2(sin(ang(a,this)-a.heading),cos(ang(a,this)-a.heading)))<1.04){
     this.injure(a);a.rushing=0
-   }else if(!this.guardMove(a,a.mark,8.45)||dist(a,a.mark)<6)a.rushing=0;
-   if(!a.rushing){a.impact=t;a.cool=49;this.cueAt('fm/grind',a,.8)}
+   }else if(!this.guardMove(a,a.mark,9.65)||dist(a,a.mark)<6)a.rushing=0;
+   if(!a.rushing){a.impact=t;a.cool=37;this.cueAt('fm/grind',a,.8)}
    return
   }
   if(a.wind){
+   if(clear&&a.wind>14&&a.attack==='rivet')a.mark={x:this.x,y:this.y,z:this.z};
    if(--a.wind)return;
    const m=a.mark;
    if(a.attack==='rivet'){
     a.fired=t;this.cueAt('fm/rivet',a,1);
     const f=this.traceWorld(a,m,96,48);
     a.end={x:a.x+(m.x-a.x)*f,y:a.y+(m.y-a.y)*f,z:a.z+96+(m.z+48-a.z-96)*f};
-    if(f>=1&&clear&&near(this,m,28))this.injure(a);
-    a.cool=37
+    if(f>=1&&clear&&near(this,m,32))this.injure(a);
+    a.cool=27
    }else if(a.attack==='mine'){
-    this.throwBomb(a);this.bombs.at(-1).mine=true;a.thrown=t;a.cool=63
+    this.throwBomb(a);this.bombs.at(-1).mine=true;a.thrown=t;a.cool=47
    }else if(a.attack==='dash'){
     a.heading=ang(a,m);a.rushing=43;this.cueAt('med659',a,.75)
    }else{
-    a.impact=t;a.slam=t;a.cool=57;this.cueAt('fm/grind',a,.9);
+    a.impact=t;a.slam=t;a.cool=43;this.cueAt('fm/grind',a,.9);
     if(clear&&d<185&&!this.view.steady.matches)this.shake=max(this.shake,6)
    }
    a.repath=t;return
@@ -12811,7 +12813,7 @@ window.Welcome=class extends Chapter{
   if(age>0&&age<=18&&clear&&abs(d-8*age)<11&&a.hurtByWave!==a.slam){a.hurtByWave=a.slam;this.injure(a)}
   if(!a.cool&&clear&&(rosie?d<=515:d<100||d<352&&this.guardLane(a,this))){
    a.attack=rosie?(++a.round%3===2?'mine':'rivet'):(d<100?'slam':'dash');
-   a.wind={mine:28,rivet:25,slam:24,dash:31}[a.attack];
+   a.wind={mine:24,rivet:22,slam:21,dash:26}[a.attack];
    a.direction=ang(a,this);a.mark={x:this.x,y:this.y,z:this.z};
    this.cueAt(rosie?'fm/prime':a.attack==='dash'?'fm/motor':'fm/smash',a,.76);return
   }
@@ -12822,10 +12824,10 @@ window.Welcome=class extends Chapter{
    return
   }
   const dest=a.trail;if(!dest||t-dest.t>220||d<64&&clear)return;
-  if(clear&&this.guardLane(a,dest)){this.guardMove(a,dest,rosie?1.5:2.39);return}
+  if(clear&&this.guardLane(a,dest)){this.guardMove(a,dest,rosie?1.9:2.91);return}
   if(!a.route||t>=a.repath){a.route=this.guardRoute(a,dest);a.repath=t+24}
   while(a.route.length&&dist(a,a.route[0])<3)a.route.shift();
-  if(a.route.length)this.guardMove(a,a.route[0],1.95)
+  if(a.route.length)this.guardMove(a,a.route[0],2.32)
  }
  variantArt(a,add,glow,lift,t){
   const rosie=a.variant==='rosie',stun=a.stun||a.shocked,walking=t-a.movedAt<3;
@@ -13265,12 +13267,12 @@ window.Welcome=class extends Chapter{
    if(!p.start)p.start=t;
    const age=t-p.start;
    if(camera){
-    if(age>=91&&!(this.quiet>t)&&!(this.siren>t)){
+    if(age>=72&&!(this.quiet>t)&&!(this.siren>t)){
      if(a===this){this.siren=t+(this.seen.has(15505)?188:365);this.play('lockdown');this.note('alarm')}
      this.newDrone(p,a!==this);this.quiet=t+510;p.start=0
     }
-   }else if(age%105===44){p.aim={x:a.x,y:a.y,z:a.z+42}}
-   else if(age%105===72&&p.aim){
+   }else if(age%(friendly?105:78)===(friendly?44:31)){p.aim={x:a.x,y:a.y,z:a.z+42}}
+   else if(age%(friendly?105:78)===(friendly?72:50)&&p.aim){
     p.flash=t;this.cueAt('fm/turret',p,.52);
     if(p.rocket)this.launch(p,p.aim,83,false,true);
     else if(dist(a,p.aim)<40){if(a===this)this.injure(p);else this.hit(a,35)}
@@ -13280,10 +13282,10 @@ window.Welcome=class extends Chapter{
   for(const p of this.drones){
    if(p.off>t)continue;
    const a=p.friendly?(tag||live.find(a=>!a.peaceful&&near(a,this,370))):this;if(!a)continue;
-   const dir=ang(p,a)+(dist(p,a)>110?0:1.28),q={x:p.x+2.7*cos(dir),y:p.y+2.7*sin(dir),z:p.z+ease((a.z+73-p.z)*.13)-ease((p.z-a.z-73)*.13)};
+   const dir=ang(p,a)+(dist(p,a)>110?0:1.28),speed=p.friendly?2.7:3.36,q={x:p.x+speed*cos(dir),y:p.y+speed*sin(dir),z:p.z+ease((a.z+73-p.z)*.13)-ease((p.z-a.z-73)*.13)};
    if(this.canSee(p,q,14,14))Object.assign(p,q);
    if(--p.cool<=0&&dist(p,a)<245&&this.canSee(p,a,14,46)){
-    p.cool=92;p.flash=t;this.cueAt('fm/turret',p,.44);
+    p.cool=p.friendly?92:65;p.flash=t;this.cueAt('fm/turret',p,.44);
     if(a===this){if(!this.movingShot||dist(this,this.movingShot)<53)this.injure(p);this.movingShot={x:this.x,y:this.y}}
     else this.hit(a,28)
    }
@@ -15625,10 +15627,11 @@ window.Welcome=class extends Chapter{
   const r=dist(a,this),sight=abs(a.z-this.z)<141&&this.canSee(a,this,75,51);
   const goal=ang(a,a.wind&&a.aim||this),held=t-a.thrown<18;
   a.bossFacing??=PI;
-  const turn=atan2(sin(goal-a.bossFacing),cos(goal-a.bossFacing)),step=a.wind?.035:.029;
+  const turn=atan2(sin(goal-a.bossFacing),cos(goal-a.bossFacing)),step=a.wind?.046:.041;
   if(!held)a.bossFacing+=max(-step,min(step,turn));
   a.direction=a.bossFacing;
   if(a.wind){
+   if(sight&&a.wind>16)a.aim=this.scenePoint(this);
    a.wind--;if(a.wind)return;
    const hit=a.aim;
    if(!hit)return;
@@ -15637,7 +15640,7 @@ window.Welcome=class extends Chapter{
    this.play(burst?'flame':phase===2?'steam':'signal');
    const start={x:a.x,y:a.y,z:a.z+71},wait=burst?max(17,min(58,round(dist(a,hit)/7))):phase===2?31:22;
    d.hazards.push({phase,start,hit,launched:t,land:t+wait,expires:t+wait+(phase===2?97:47)});
-   a.cool=phase===1?65:phase===2?73:56;a.thrown=t;
+   a.cool=phase===1?44:phase===2?54:37;a.thrown=t;
    if(phase===3&&a.life<a.maxLife*.55&&!d.overload){
     d.overload=true;this.newDrone(this.goals[0]);this.voyageLine('taunt7')
    }
@@ -15647,9 +15650,9 @@ window.Welcome=class extends Chapter{
    a.wind=phase===1?29:phase===2?36:25;a.aim=this.scenePoint(this);this.cueAt('steam',a,.48);
    return
   }
-  if(r>79||!sight)this.walk(a,this,phase===3?3.47:phase===1?3.14:2.38,72);
+  if(r>79||!sight)this.walk(a,this,phase===3?3.9:phase===1?3.53:2.9,72);
   else if(r<58&&sight&&t>=(a.knock||0)){
-   a.knock=t+69;this.injure(a);this.shake=6
+   a.knock=t+48;this.injure(a);this.shake=6
   }
  }
  endgameStep(input){
@@ -16812,9 +16815,22 @@ window.Welcome=class extends Chapter{
   else if(shot)this.headAt=-100;
   const brace=a.daddy&&!a.shocked&&!a.stun,wind=a.wind;
   const combo=a.shocked>0&&this.tool<=3;
-  Encounter.prototype.hit.call(this,a,combo?3*damage:damage);
+  const boss=a.daddy||a.fontaine||a.stein||a.peach||a.cohen;
+  const armoured=boss||a.mask||a.spider||a.nitro;
+  const resist=combo||crack||a.electricHit||damage>=500?1:
+    head?.88:boss?.76:armoured?.7:.73;
+  const blow=combo?3*damage:max(1,round(damage*resist));
+  // A first body blow can stagger a splicer. During the next attack a
+  // second light hit cannot perpetually reset its wind-up. Keep real stuns.
+  const committed=!a.daddy&&!a.stun&&!a.shocked&&!a.electricHit&&!crack&&!head&&
+    (a.stein||a.fontaine||this.beat-a.flinchAt<29&&damage<85);
+  Encounter.prototype.hit.call(this,a,blow);
+  if(a.life&&!a.daddy){
+   if(committed){a.stun=0;a.wind=wind}
+   else if(!a.electricHit&&!a.shocked)a.flinchAt=this.beat
+  }
   if(grade===2){
-   if(a.life&&!a.daddy&&!a.stein&&!a.fontaine&&(this.tool===2||this.tool===5)){
+   if(a.life&&!committed&&!a.daddy&&!a.stein&&!a.fontaine&&(this.tool===2||this.tool===5)){
     a.wind=0;a.stun=max(a.stun||0,this.tool===5?26:17)
    }
    if(this.tool===6&&((this.returnRound=(this.returnRound||0)+1)%4===0)&&!this.locker)this.rounds++;
@@ -17322,7 +17338,7 @@ window.Welcome=class extends Chapter{
    }
   }
   if(a.memory?.noise||a.rage||a.wind)return false;
-  if(!a.refuge&&a.life<=41&&!a.bandaged&&t-a.wounded<45&&d>77&&t>=(a.healCheck||0)){
+  if(!a.refuge&&a.life<=47&&!a.bandaged&&t-a.wounded<45&&d>77&&t>=(a.healCheck||0)){
    a.healCheck=t+90;
    const spots=(this.stations||[]).filter(p=>p.k==='health'&&!this.seen.has(p.id)&&near(a,p,266)&&dist(p,this)>93)
     .sort((p,q)=>dist(p,a)-dist(q,a));
@@ -17334,7 +17350,7 @@ window.Welcome=class extends Chapter{
    }
   }
   if(!a.refuge&&visible&&armed&&d>126&&(t-a.wounded<27||t-a.flash===9)&&t>=(a.coverCheck||0)){
-   a.coverCheck=t+154;
+   a.coverCheck=t+114;
    const post=this.coverPost(a);
    if(post){a.refuge={...post,end:t+106};a.route=null}
   }
@@ -17348,9 +17364,9 @@ window.Welcome=class extends Chapter{
     this.walk(a,p,2.76,infirmary?22:8);return true
    }
    p.arrive??=t;a.direction=ang(a,this);a.duckUntil=t+2;
-   if(t-p.arrive>=(infirmary?24:19)){
+   if(t-p.arrive>=(infirmary?20:13)){
     if(infirmary){
-     a.life=min(82,a.life+27);a.bandaged=true;a.dressed=t;
+     a.life=min(82,a.life+36);a.bandaged=true;a.dressed=t;
      this.cueAt('fm/heal',a,.68)
     }
     a.refuge=a.route=null;a.ambushUntil=t+53
@@ -17563,7 +17579,7 @@ window.Welcome=class extends Chapter{
    a.wind=0;a.mark=null;return
   }
   if(a.cool)a.cool--;
-  const visible=gap<183&&d<570&&this.canSee(a,this,armed?53:57,45);
+  const visible=gap<183&&d<645&&this.canSee(a,this,armed?53:57,45);
   if(visible){
    a.memory={x:this.x,y:this.y,z:this.z,t};
    if(!a.noticed){a.noticed=true;a.noticeAt=t;a.route=null}
@@ -17584,42 +17600,43 @@ window.Welcome=class extends Chapter{
   if(this.splicerTactics(a,visible,armed,d))return;
   if(!visible&&a.wind){a.wind=0;a.cool=armed?19:11;a.mark=null}
   if(a.wind>0){
+   if(a.wind>(armed?13:10)&&visible)a.mark={x:this.x,y:this.y,z:this.z};
    a.direction=ang(a,a.mark);
    if(!--a.wind){
     const close=dist(this,a.mark);
     if(armed){
-     a.cool=69+a.seq%9;
+     a.cool=46+a.seq%8;
      if(this.canSee(a,a.mark,53,45)){
-      if(a.nitro){a.thrown=t;this.throwBomb(a);a.cool=109;return}
+      if(a.nitro){a.thrown=t;this.throwBomb(a);a.cool=78;return}
       a.flash=t;this.cueAt('shot',a,.78);
-      if(close<34&&gap<80&&this.canSee(a,this,53,45))this.injure(a)
+      if(close<37&&gap<80&&this.canSee(a,this,53,45))this.injure(a)
      }
     }else{
-     a.cool=39;
-     if(close<43&&d<77&&gap<37&&this.canSee(a,this,46,43))this.injure(a);
+     a.cool=28;
+     if(close<44&&d<79&&gap<37&&this.canSee(a,this,46,43))this.injure(a);
      else this.cueAt('miss',a,.64)
     }
    }
    return
   }
-  const threat=visible&&(armed?d<390&&gap<80:d<62&&gap<34);
+  const threat=visible&&(armed?d<454&&gap<80:d<65&&gap<34);
   if(threat&&!a.cool&&t-a.wakeAt>5){
    if(!armed)this.splicerVoice(a,'attack');
-   a.wind=armed?24+(a.seq%5):a.mask?13:17;
+   a.wind=armed?20+(a.seq%4):a.mask?12:14;
    a.mark={x:this.x,y:this.y,z:this.z};a.direction=ang(a,this);return
   }
   if(visible&&armed&&d<263&&gap<84){
-   if(a.cool>18&&a.cool<48&&d>71){
+   if(a.cool>11&&a.cool<43&&d>71){
     const dir=ang(a,this)+a.side*PI/2;
     const target={x:a.x+cos(dir)*9,y:a.y+sin(dir)*9,z:a.z};
-    if(!this.actorLine(a,target)||!this.moveSplicer(a,dir,1.15))a.side*=-1
+    if(!this.actorLine(a,target)||!this.moveSplicer(a,dir,1.74))a.side*=-1
    }
    return
   }
   if(visible&&!armed&&threat&&d<48)return;
   const q=a.memory;
-  if(q&&t-q.t<(q.noise?277:a.wave?380:197)&&dist(a,q)>6){
-   this.walk(a,q,q.noise?1.83:armed?2.14:a.mask?2.85:2.37,visible?(armed?99:42):5)
+  if(q&&t-q.t<(q.noise?320:a.wave?435:290)&&dist(a,q)>6){
+   this.walk(a,q,q.noise?2.04:armed?2.71:a.spider?3.74:a.mask?3.43:3.04,visible?(armed?99:42):5)
   }else if(!visible){
    if(q&&dist(a,q)<=7&&t-q.t<105){
     a.direction+=sin((t+a.seq)*.089)*.04;a.looking=t;return
@@ -19064,8 +19081,8 @@ window.Welcome=class extends Chapter{
    a.rushing--;
    if(d<70&&clear&&abs(atan2(sin(ang(a,this)-a.heading),cos(ang(a,this)-a.heading)))<1.12){
     this.injure(a);a.rushing=0
-   }else if(!this.guardMove(a,a.mark,6.7)||dist(a,a.mark)<4)a.rushing=0;
-   if(!a.rushing){this.cueAt('fm/grind',a,.82);a.cool=66;a.repath=0}
+   }else if(!this.guardMove(a,a.mark,8.1)||dist(a,a.mark)<4)a.rushing=0;
+   if(!a.rushing){this.cueAt('fm/grind',a,.82);a.cool=48;a.repath=0}
    return
   }
   if(a.wind){
@@ -19075,13 +19092,13 @@ window.Welcome=class extends Chapter{
      this.cueAt('med659',a,.64)
     }else{
      if(d<87&&clear&&dist(this,a.mark)<51)this.injure(a);else this.cueAt('miss',a,.65);
-     a.cool=48
+     a.cool=35
     }
    }
    return
   }
-  if(clear&&!a.cool&&(d<73||d>108&&d<245&&this.guardLane(a,this))){
-   a.lunge=d>=108;a.wind=a.lunge?29:17;a.mark={x:this.x,y:this.y,z:this.z};
+  if(clear&&!a.cool&&(d<73||d>108&&d<295&&this.guardLane(a,this))){
+   a.lunge=d>=108;a.wind=a.lunge?24:15;a.mark={x:this.x,y:this.y,z:this.z};
    this.cueAt(a.lunge?'fm/motor':'fm/smash',a,.83);return
   }
   const last=a.trail;
@@ -19098,7 +19115,7 @@ window.Welcome=class extends Chapter{
    skip=i;target=a.route[i]
   }
   if(skip)a.route.splice(0,skip);
-  if(!this.guardMove(a,target,1.95))a.repath=min(a.repath,t+4)
+  if(!this.guardMove(a,target,2.4))a.repath=min(a.repath,t+4)
  }
  guardArt(a,add,glow,lift,t){if(a.variant)return this.variantArt(a,add,glow,lift,t);
   const walking=t-a.movedAt<3;
@@ -20658,14 +20675,14 @@ window.Welcome=class extends Chapter{
    if(!this.canSee(p,this,44,48)){p.start=0;p.aim=null;continue}
    this.say(79);
    if(!p.start)p.start=t;
-   if((t-p.start)%96===43)p.aim={x:this.x,y:this.y,z:this.z+48};
-   if((t-p.start)%96===79&&p.aim&&this.canSee(p,p.aim,44,0)){
+   if((t-p.start)%74===32)p.aim={x:this.x,y:this.y,z:this.z+48};
+   if((t-p.start)%74===55&&p.aim&&this.canSee(p,p.aim,44,0)){
     p.flash=t;this.cueAt('fm/turret',p);if(dist(this,p.aim)<40)this.injure(p)
    }
   }
   for(let p of this.cameras)if(near(this,p,196)&&this.canSee(p,this,109,42)&&!this.events.has('cam'+p.id)){
    this.say(124);if(!p.start)p.start=t;
-   if(t-p.start>98){this.events.add('cam'+p.id);this.play('lockdown');this.medSpawn(p,1,{gunner:true},30)}
+   if(t-p.start>76){this.events.add('cam'+p.id);this.play('lockdown');this.medSpawn(p,1,{gunner:true},30)}
   }else p.start=0
  }
  medTick(input){
@@ -21194,7 +21211,7 @@ window.Welcome=class extends Chapter{
   if(foe.stun||foe.shocked){if(foe.stun)foe.stun--;a.wind=a.volley=a.flash=0;return}
   room.hp=5;room.shake=0;room.duel(a);
   if(a.wind||a.flash||a.volley)foe.bearing=a.mark?ang(foe,room.world(a.mark.x,a.mark.y)):ang(foe,this);
-  if(a.wind===32&&(!foe.taunt||this.beat-foe.taunt>188)){
+  if(a.wind===26&&(!foe.taunt||this.beat-foe.taunt>188)){
    this.cueAt('med'+(36+this.beat%4),foe,.8);foe.taunt=this.beat
   }
   if(room.hp<5)this.injure(foe)
@@ -21612,21 +21629,44 @@ for(const n of Object.keys(voyageMeta)){
  }
 }
 const transit=document.createElement('div');
-transit.id='transit';transit.style='position:fixed;inset:0;z-index:3000;display:none;place-content:center;justify-items:center;background:radial-gradient(ellipse,#143b38,#061518 52%,#010608);gap:5vh';
+transit.id='transit';transit.style.display='none';
+const divingBell=$('hatch');
+function liftHatch(){divingBell.remove()}
+function faultyLift(){
+ divingBell.classList.add('failed');divingBell.setAttribute('aria-label','Signal lost');
+ const key=divingBell.querySelector('.actions button');
+ key.onclick=()=>location.reload();key.focus({preventScroll:true})
+}
 document.body.append(transit);
 function transitArt(id,title){
  const el=new Image();el.src=assetURL('graphics/pkfx'+id+'.png');el.alt=title||id;el.style='image-rendering:pixelated;width:auto;height:clamp(16px,4.7vh,76px);max-width:84vw;object-fit:contain';return el
 }
 function transitButton(key,text,run){
- const el=document.createElement('button');el.type='button';el.style='display:grid;place-items:center;height:auto;width:auto;background:#081d1d;border:2px solid #b98741;padding:1.6vh 4vw';const art=transitArt(key,text);art.style.height='3.4vh';el.append(art);el.onclick=run;return el
+ const el=document.createElement('button');el.type='button';el.className='brassKey';el.setAttribute('aria-label',text);
+ if(key==='skipfilm')el.classList.add('skipReel');
+ else if(key!=='retry'){
+  el.style.backgroundImage='none';el.append(labSprite(key==='exit'?'Back':'Continue',text))
+ }
+ el.onclick=run;return el
 }
 function quietTravel(){
  running=false;input={};shooting=null;held.clear();passing=null;menu.hidden=hud.hidden=true;atScreen=false;if(game)releaseLook();silence();stopMusic();game?.stopPreview?.()
 }
-function travelCard(n){
- const title=transitArt('title'+n,districtNames[n]),wait=transitArt('wait','Descending');wait.style.height='2.6vh';
- wait.animate([{opacity:.35},{opacity:1}],{duration:700,iterations:Infinity,direction:'alternate'});
- transit.replaceChildren(title,wait);transit.style.display='grid'
+function travelCard(n,failedPoint){
+ const cabin=divingBell.cloneNode(true),name=districtNames[n];
+ cabin.id='districtHatch';cabin.className='depthCab';
+ const tag=document.createElement('div');
+ tag.className='escutcheon';tag.append(transitArt('title'+n,name));
+ cabin.querySelector('.crest').replaceWith(tag);
+ cabin.setAttribute('aria-label','Loading '+name);
+ cabin.querySelector('.dial').removeAttribute('aria-valuenow');
+ const keys=cabin.querySelector('.actions');keys.replaceChildren();
+ if(failedPoint){
+  cabin.classList.add('failed');cabin.setAttribute('aria-label','Signal lost');
+  keys.append(transitButton('retry','Retry',()=>travel(failedPoint)),transitButton('exit','Back',()=>{transit.style.display='none';library()}))
+ }
+ transit.replaceChildren(cabin);transit.style.display='grid';
+ if(failedPoint)keys.firstElementChild.focus({preventScroll:true})
 }
 function freeDistrict(n){
  const s=worldData[n];if(!s||n<4)return;
@@ -21662,7 +21702,8 @@ async function travel(point){
   begin('resume')
  }catch(e){
   console.error('District',n,e);voyageBusy=false;
-  transit.style.display='grid';transit.replaceChildren(transitArt('error'),transitButton('retry','Retry',()=>travel(point)),transitButton('exit','Back',()=>{transit.style.display='none';library()}))
+  travelCard(n,point)
+
  }
 }
 // The gallery rooms share this canvas, clock, audio bus and input state.
@@ -21901,7 +21942,7 @@ function finale(){
   film.append(pic);return pic
  });
  const skip=transitButton('skipfilm','Skip ending',finish);
- skip.style.cssText+=';position:absolute;right:2vw;bottom:2vh;background:#020809bd;border:0;padding:1vh';
+
  transit.replaceChildren(film,skip);transit.style.display='grid';
  const press=e=>{if(e.code==='KeyK'){e.preventDefault();finish()}};
  window.addEventListener('keydown',press,true);
@@ -23417,7 +23458,7 @@ async function initialise(){
   view=new OfficeView(screen);
   const essential=Object.keys(assetMap).filter(k=>/^(sprites|graphics)\//.test(k)&&!/^sprites\/ar/i.test(k));
   await Promise.all([view.init(),...essential.map(warm),...['RCSURG','RCTILE','RCGOLD','RCLAMP','RCDOOR','RCLINE','RCBTBL'].map(k=>warm('textures/'+k+'.png'))]);
-  ready=true;$('start').disabled=false;recall();library();window.raptureReady();if(trialQuery!==null)showTrial(trialQuery);
+  ready=true;$('start').disabled=false;recall();library();window.raptureReady();liftHatch();if(trialQuery!==null)showTrial(trialQuery);
   last=performance.now();requestAnimationFrame(loop);
  }catch(e){console.error(e);window.raptureError();const msg=new Image();paint(msg,'lerror','Cannot load the scene. '+e.message+' Try Chrome or Edge with WebGL 2.');status.replaceChildren(msg);}
 }
