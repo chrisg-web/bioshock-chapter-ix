@@ -3466,6 +3466,32 @@ const armSheets={"coilh1":{"x":24,"y":66,"w":282,"h":114,"n":15,"rest":1,"pins":
 function palmKind(g){
  return g.castSlot===3?(g.bounty?.active==='decoy'?15:g.bounty?.active==='hypno'?16:14):11+(g.castSlot||0)
 }
+// Remember only the displayed direction. Gameplay bearings and save data stay exact.
+const spriteAngles=new WeakMap();
+function spriteAngle(actor,angle,octant=false){
+ if(!Number.isFinite(angle))return 0;
+ const d=Math.atan2(Math.sin(angle),Math.cos(angle)),old=spriteAngles.get(actor);
+ if(old&&old.octant===octant){
+  const delta=d-old.angle;
+  if(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<(octant?Math.PI/8+.057:.055))return old.angle
+ }
+ const value=octant?Math.round(4*d/Math.PI)*Math.PI/4:d;
+ spriteAngles.set(actor,{angle:value,octant});
+ return value
+}
+function spriteOctant(actor,angle){return Math.round(spriteAngle(actor,angle,true)*4/Math.PI)}
+const originalProportions={
+ DPS0_:[.767,.759,.707,.784,.802,.905,1,.914,.681,.879,.828,.983,1.221,.957,1.289,2.762],
+ DPS1_:[.698,.638,.672,.733,.767,.81,.905,.828,.672,.81,.905,.957,1.196,.914,1.084,2.148],
+ DPS2_:[.647,.681,.629,.664,.784,.853,.879,.759,.716,.75,.776,.871,.983,.845,1.318,2.367],
+ DPSH:[.612,.595,.612,.578,.629,.724,.716,.586,.664,.664,.664,.733,.914,.733,1.45,2.468]
+};
+function gaitFlip(skin,pose,side){
+ if(pose<4||pose>6&&pose<20||pose>23)return false;
+ const left=skin==='DPS0_'||skin==='DPS1_'||skin==='DPS2_'||skin==='SL8_'||skin==='SL9_'||
+  (skin==='pyr_'||skin==='ion_')&&pose!==6;
+ return left?side<0:side>0
+}
 function armMotion(g,tool,variant=0){
  const prev=g.armFrame,tick=g.beat;
  if((tool===6||tool===10)&&prev?.tool===tool&&tick-prev.tick<=6&&tick>prev.tick)
@@ -3479,7 +3505,7 @@ function armPose(g,psi){
  const time=linked?g.beat-last.tick:-1;
  const base='coil'+(glove?'s':'h')+tool;
  const k=armSheets[base];if(!k)return null;
- const active=time>=0&&time<k.n-k.rest&&(psi?g.zap>0:!!g.swing||g.rest>0||tool>=4&&g.drawn>=6);
+ const active=time>=0&&time<k.n-k.rest&&(psi||g.swing||g.rest>0||g.drawn>=6);
  const key=base+(active&&last.variant?'x'+last.variant:'');
  const still=g.view?.steady?.matches??g.r?.view?.steady?.matches;
  const f=active?k.rest+time:still?0:Math.floor(g.beat/(psi?4:3))%k.rest;
@@ -8693,7 +8719,7 @@ window.Encounter=class Encounter{
   }else{
    if(this.glass){this.glass=false;this.shatter=this.beat;this.shake=10}
    const frame=this.beat-this.shatter;
-   a.pose='MLNNJ'[frame%5];a.flash=frame%5<2?1:0;
+   a.pose='MLKKJ'[frame%5];a.flash=frame%5<2?1:0;
    a.mark={x:this.x+Math.sin(frame*1.1)*42,y:this.y};
    if(a.flash)this.shake=Math.max(this.shake,3);
   }
@@ -8721,8 +8747,8 @@ window.Encounter=class Encounter{
   const x=a.x,y=a.y;
   this.walk(a,goal,covered?3.5:d>116?3.05:1.62,goal===this?74:0);
   if(dist(this,a)<35&&dist(this,a)<d){a.x=x;a.y=y}
-  a.pose='O';
-  a.flip=this.beat%16<8;
+  a.pose=this.beat%16<8?'N':'O';
+  a.flip=false;
  }
  duel(a){
   if(this.dazed){a.pose='E';return}
@@ -8740,7 +8766,7 @@ window.Encounter=class Encounter{
      if(!this.hp)this.finish('lost');
     }
    }
-   a.pose='MLNN'[(12-a.volley)%4];
+   a.pose='MLKK'[(12-a.volley)%4];
    if(--a.volley===0){a.cool=33;a.side*=-1}
    return;
   }
@@ -13314,11 +13340,15 @@ const RK=(()=>{
  }
  function drawHand(g,p,w,h){
   if(!hasSpell(g)||g.inGauntlets||g.hand!=='psi')return false;
-  const i=spells.indexOf(g.bounty.active),t=g.beat-(g.spellAt??-400),shoot=t<18;
+  const i=spells.indexOf(g.bounty.active),t=g.beat-(g.spellAt??-400),shoot=t>=0&&t<18;
   const key=i===3?'rkmod'+(shoot?7:6):'rkarm'+(i+(shoot?3:0));
-  const v=shoot?sin(t*PI/18):0,bob=view.steady.matches?0:sin(g.beat*.09)*.007;
-  const size=min(w*.49,h*(.46+v*.1+bob));
-  blit(p,key,0,h-size+2,size,size,1,false);
+  const v=shoot?sin(t*PI/18):0,bob=view.steady.matches?0:sin(g.beat*.09)*.006;
+  const img=load('graphics/'+key+'.png');
+  if(!img.naturalHeight)return false;
+  const unit=min(h*.48,w*.43),dy=round(h*(.025+bob-.016*v));
+  const tall=round(unit*(1+v*.041)),wide=round(tall*img.naturalWidth/img.naturalHeight);
+  blit(p,key,round(-unit*.08*(1-v)),h-tall+dy,wide,tall,1,false);
+
   return true
  }
  function powersArt(g,add,lift,glow,smoke){
@@ -14336,9 +14366,9 @@ function facingFrame(kind,row,dir){
  const k=row*4+abs(dir)-1;
  return {name:'/graphics/sound'+kind+k,flip:dir>0&&dir<4,ratio:sheetRatios[kind][k]}
 }
-function quarter(g,add,p,h,kind,row,bearing,alpha,frontOnly=false){
+function quarter(g,add,p,h,kind,row,bearing,alpha,frontOnly=false,actor=p){
  if(!Number.isFinite(bearing))return false;
- const dir=sector(g,p,bearing);
+ const dir=spriteOctant(actor,angle(p,g)-bearing);
  if(!dir||frontOnly&&abs(dir)===1)return false;
  const pic=facingFrame(kind,row,dir);
  add(pic.name,p,h,(pic.flip?-1:1)*h*pic.ratio,alpha);
@@ -15438,7 +15468,7 @@ function ventAct(g,a){
  if(age===80)g.cueAt('fm/prime',v,.38);
  if(age===124){g.cueAt('fm/step',v,.65);g.cueAt('fm/slide',v,.45)}
  if(age>=81&&age<=123){
-  a.aid=t-4;girl.hoist=round((123-age)/6)*6;
+  a.aid=t-4;girl.hoist=round(21+21*cos(PI*(age-81)/42));
  }
  if(age>123){girl.hoist=0;girl.direction=angle(girl,a)}
  return true
@@ -15630,7 +15660,7 @@ function stagger(g,a,side){
  else if(a.trauma===2)i=12+floor(a.pace/11)%2;
  else if(a.trauma&&(!move||i%2===0))i=11;
  else if(abs(side)>.56)i=min(7,4+floor((abs(side)-.56)/.7));
- return {pose:i,h:[85,85,85,85,82,72,80,86,91,81,87,74,59,42,43,31][i],p:a,armed:false,flip:i>=4&&i<7&&side<0,v:0,skin:'utstalker'}
+ return {pose:i,h:[85,85,85,85,84,80,82,85,89,82,85,77,59,50,46,33][i],p:a,armed:false,flip:gaitFlip('utstalker',i,side),v:0,skin:'utstalker'}
 }
 function depthWater(g,o){
  if(o.gas||o.split==null||drainOpen(g,o))return 0;
@@ -16286,21 +16316,22 @@ window.Welcome=class extends Chapter{
  }
  variantArt(a,add,glow,lift,t){
   const rosie=a.variant==='rosie',stun=a.stun||a.shocked,walking=t-a.movedAt<3;
-  const c=!a.life?'Y':stun?'G':a.peaceful?'Y':'R',dir=ang(a,this)-(a.direction??ang(a,this)),side=atan2(sin(dir),cos(dir));
-  let f=walking?[1,0,2,0][floor(a.pace/14)%4]:0;
+  const c=!a.life?'Y':stun?'G':a.peaceful?'Y':'R',dir=ang(a,this)-(a.rushing?a.heading:a.direction??ang(a,this)),side=spriteAngle(a,dir);
+  const feet=this.restOnDeck(a,a.life?14:40);
+  let f=walking?[0,1,0,2][floor((a.pace||0)/15)%4]:0;
   if(!a.life)f=t-a.fell<6?12:t-a.fell<18?14:15;
   else if(stun)f=13;
-  else if(a.rushing)f=[8,9,7][floor(t/3)%3];
+  else if(a.rushing)f=abs(side)>2.34?5:abs(side)>1.26?3:8;
   else if(a.wind)f=a.attack==='rivet'?(a.wind>16?6:7):a.attack==='mine'?10:a.attack==='slam'?10:a.wind>12?6:8;
   else if(t-a.fired<12)f=t-a.fired<4?8:9;
   else if(t-a.thrown<12)f=11;
   else if(t-a.aid<21)f=rosie?7:10;
-  else if(t-a.impact<17)f=a.impact===a.slam?11:7;
+  else if(t-a.impact<17)f=a.impact===a.slam?11:t-a.impact<7?9:7;
   else if(t-a.wounded<6)f=12;
   else if(abs(side)>.62)f=abs(side)>2.34?5:abs(side)>1.26?3:4;
   const key='DPG'+(rosie?'R':'E')+f.toString(16).toUpperCase(),[h,w]=diverSize[key],s=rosie?.97:1.04;
-  const bob=a.life?(walking?abs(sin(a.pace*.108))*2:sin(t*.086)*1.1):0;
-  add('/graphics/'+key+c,a,h*s+bob,(side>0&&(f===3||f===4)?-1:1)*w*s);
+  const bob=a.life&&!stun?(walking?abs(sin((a.pace||0)*(a.rushing?.04:.105)))*1.6:sin(t*.086)*.85):0;
+  add('/graphics/'+key+c,feet,h*s+bob,(side>0&&(f===3||f===4)?-1:1)*w*s);
   if(!a.life)return;
   if(f!==5)glow(lift(a,h*s*(rosie?.82:.69)),a.wind?84:54,a.wind?.5+sin(t*.58)*.16:.27,!!stun);
   if(t-a.fired<4)glow(lift(a,96),130,.83);
@@ -16818,10 +16849,13 @@ window.Welcome=class extends Chapter{
   for(const p of this.shots){kit(p.mine?11:9,p,14);glow(p,40,.71);if(!p.mine)smoke(p,1)}
   for(const p of this.booms){const a=ease((t-p.start)/21);add('RCDVH0',lift(p,-15),103*(1-a*.63),106,1-a);glow(p,246*(1-a),.82);smoke(p,5)}
   if(this.seaBot&&!this.ally.hidden){
-   const f=this.ally;sprite('E1',f,36,53);glow(lift(f,20),51,.52,true);
+   const f=this.ally;sprite('E1',f,36,43);glow(lift(f,20),51,.52,true);
    if(t-this.botFire?.t<5)rays.hot.push([f.x,f.y,f.z+12],[this.botFire.x,this.botFire.y,this.botFire.z])
   }
-  for(const p of this.drones){sprite('E1',lift(p,3*sin(t*.22)),37,51);glow(lift(p,14),t-p.flash<4?118:37,.61,p.friendly||p.off>t)}
+  for(const [index,p] of this.drones.entries()){
+   const hover=lift(p,p.off>t?0:2.25*sin(t*.14+index*2.4));
+   sprite('E1',hover,37,44);glow(lift(hover,14),t-p.flash<4?118:37,.61,p.friendly||p.off>t)
+  }
   for(const a of this.foes){
    if(a.daddy&&!a.life&&!a.rewarded&&(!this.take||a===this.chosen&&this.takeTick<34)){
     const p=this.sisterPoint(a);add('RCLS'+(floor(t/37)%2?'A':'B')+'0',p,48,36);glow(lift(p,37),53,.36)
@@ -16999,7 +17033,7 @@ window.Welcome=class extends Chapter{
  huntArt({sprite,add,float,lift,glow,smoke}){
   const t=this.beat,k=this.needs;
   for(const p of this.reagents)if(p.k===k&&!this.seen.has(p.id)&&dist(this,p)<545){
-   if(p.shell)add('RCBRF0',p,75,123);
+   if(p.shell)add('RCBRF0',this.restOnDeck(p,24),123,123);
    float(({enzyme:'V5',leaf:'V7',water:'V6',wire:'NEW23',gel:'V10'})[p.k],p,23,24,true,p.shell?49:14)
   }
   for(const p of this.stands)if(!this.seen.has(p.id)&&dist(this,p)<475)float(p.gun==='crossbow'?'W9_0':'W10_0',p,31,42,false,12);
@@ -18113,17 +18147,17 @@ window.Welcome=class extends Chapter{
   pen.restore()
  }
  middleCohen(a,add,glow,lift){
-  const t=this.beat,walk=t-a.movedAt<5;
+  const t=this.beat,walk=t-a.movedAt<5,feet=this.restOnDeck(a,14);
   const pose=!a.life?19:a.wind||a.stun||t-a.wounded<6?18:
    walk?16+(floor((a.pace||0)/16)%2):a.cohenBow?19:18;
   if(a.life&&a.cohen&&this.voyage===7){
    if(this.drama.cue?.name==='curtainCall'&&this.beat-this.drama.cue.start<61)return;
    const j=this.drama.cue?.name==='curtainCall'?a.curtainPose??1:walk?(floor((a.pace||0)/16)%2)*2:a.cohenBow?7:a.life<a.maxLife?0:3;
-   add('/graphics/maestro'+j,a,102,77)
-  }else if(a.life)add('/graphics/DPCUE'+pose,a,pose===19?77:96,0);
+   add('/graphics/maestro'+j,feet,102,77)
+  }else if(a.life)add('/graphics/DPCUE'+pose,feet,pose===19?84:96,0);
   else{
    add('RCBDC0',lift(a,1),70,86,.88,true,true);
-   add('/graphics/DPCUE22',a,31,96);add('/graphics/DPCUE14',lift(a,14),19,15)
+   add('/graphics/DPCUE22',feet,31,96);add('/graphics/DPCUE14',lift(feet,14),19,15)
   }
   if(a.life&&(a.wind||a.burn||a.shocked))glow(lift(a,57),82,.64,!!a.shocked)
  }
@@ -18791,7 +18825,7 @@ window.Welcome=class extends Chapter{
    if(d.runner&&c?.name!=='slammed')this.escapeStage(d.runner,c?.name==='challenge'?age:300,add,lift,glow,smoke);
    if(c?.name==='slammed'&&age<80){smoke(p,3);glow(lift(p,53),101,.43,true)}
    if(t-d.breach<198){smoke(d.breachAt,7);glow(lift(d.breachAt,32),160,.56)}
-   if(this.leg<=2)add('RCBRF0',g[2],69,123);
+   if(this.leg<=2)add('RCBRF0',this.restOnDeck(g[2],24),123,123);
 
    if(id==='voice'){draw(34,p,117);if(c){glow(lift(p,63),176,.66,true);smoke(p,4)}return true}
    if(id==='helmet'){
@@ -19163,7 +19197,7 @@ window.Welcome=class extends Chapter{
   const phase=this.duel,charge=a.wind||t-a.thrown<20;
   const stamp=this.giantFrame(a,a.bossFacing??PI);
   const rise=charge?3:0;
-  add('/graphics/'+(phase===2?'FLB':phase===3?'FLP':'FLX')+stamp,a,128+rise+1.5*sin(t*.12),131*giantAspects[stamp]);
+  add('/graphics/'+(phase===2?'FLB':phase===3?'FLP':'FLX')+stamp,this.restOnDeck(a,12),128+rise+1.1*sin(t*.12),131*max(.345,giantAspects[stamp]));
   glow(lift(a,73),charge?178:111,charge?.64:.46,phase===2);
   if(a.wind&&a.aim){
    const h=a.aim;
@@ -21244,16 +21278,16 @@ window.Welcome=class extends Chapter{
   let pose=0,h=85,flip=false;
   if(!a.life){
    pose=fallen<5?12:fallen<10?13:fallen<17?14:15;
-   h=pose===15?87/castRatios[skin][15]:pose===14?51:pose===13?69:83
+   h=pose===15?87/castRatios[skin][15]:pose===14?51:pose===13?(skin==='ion_'?69:80):83
   }else if(a.iceUntil>t||a.shocked||a.stun||hurt<5){
-   pose=(a.shocked&&floor(t/4)%2)||hurt<5?12:13;h=pose===13?71:84
-  }else if(a.wait>0||t<a.duckUntil){pose=13;h=67}
+   pose=(a.shocked&&floor(t/4)%2)||hurt<5?12:13;h=pose===13&&skin==='ion_'?71:84
+  }else if(a.wait>0||t<a.duckUntil){pose=13;h=skin==='ion_'?67:80}
   else if(t-a.released<10)pose=11;
   else if(a.wind)pose=a.wind<=a.lockTicks?10:a.wind<a.charge*.77?9:8;
   else if(t-a.movedAt<4||abs(side)>.67){
    const stride=floor((a.pace||0)/8)%4;
    pose=abs(side)<.58?stride:abs(side)<1.15?4:abs(side)<2.47?5+stride%2:7;
-   flip=(side<0)!==(pose===6);
+   flip=gaitFlip(skin,pose,side);
   }else pose=floor((t+a.seq)/29)%2?0:8;
   return {p:a,skin,h:min(h,room-1),pose,flip,armed:true,v:a.look||0}
  }
@@ -21505,7 +21539,7 @@ window.Welcome=class extends Chapter{
   else if(extra)pose=talk?[18,19,19,17][floor(t/6)%4]:[16,17,18,17][floor(t/23)%4];
   else pose=0;
   if(talk&&!moving)h+=[0,1,2,0,0,1][floor(t/4)%6];
-  if((skin==='soundporter'||skin==='soundwelder')&&pose>=4&&pose<=6)flip=side>0;
+  flip=gaitFlip(skin,pose,side);
   return {pose,skin,armed,v:a.look||0,flip,p:a,h:min(room-1,h)}
  }
  // For a moment both people fall silent and look straight at the player.
@@ -22408,7 +22442,7 @@ window.Welcome=class extends Chapter{
    const kick=!steady&&touch>=0&&touch<5?.022*(5-touch)/5:0;
    const sway=steady?0:speed*.0014*cos(phase*PI/6),x=.667-.005*thrust+sway;
    const hilt=min(h*(.451+.061*thrust-kick),w*.54/1.078),dy=.028+sway;
-   const top=h-hilt*.982+bob+drop+dy*h;
+   const top=max(h-hilt+1,h-hilt*.982+bob+drop+dy*h);
    const layer=key=>image(key,w*x,top+hilt*.5,hilt,w*.54);
    layer('DIVE0_0');layer('auger'+floor(phase));
    if(touch>=0&&touch<6){
@@ -22430,7 +22464,7 @@ window.Welcome=class extends Chapter{
   const index=(g-8)*4+(g===10&&u>0?1+(floor(t/2)%2):j);
   draw('DIVE2_'+index,g===8?.5:.61,g===8&&j===2?.26:g===8?.383:g===10&&u?.523:.427,.55)
  }
- giantFrame(p,facing){return (round((facing-ang(p,this))*4/PI)%8+8)%8}
+ giantFrame(p,facing){return (spriteOctant(p,facing-ang(p,this))+8)%8}
  liftDoors(add,lift,glow){
   const q=this.goals[8],d=this.drama,t=this.beat;
   if(dist(this,q)>562)return;
@@ -22835,7 +22869,7 @@ window.Welcome=class extends Chapter{
 
 // Disguised attackers keep the costume they were assigned on spawn.
  sleeperPose(a,skin,room,armed){
-  const t=this.beat,age=a.rkFake?-1:t-a.riseAt,ratio=castRatios[skin];
+  const t=this.beat,age=a.rkFake?-1:t-a.riseAt,ratio=castRatios[skin]||originalProportions[skin];
   if(!a.diedProne&&(!(age<23)||!a.life))return;
   const lying=a.rkFake||age<3||a.diedProne;
   const flip=skin==='SL9_',special=skin==='SL8_'||flip;
@@ -22861,7 +22895,7 @@ window.Welcome=class extends Chapter{
   const hurt=t-(a.wounded??-999),fallen=t-(a.fell??-99),fire=t-(a.flash??-88),v=a.look||0;
   const room=this.nav.room[this.nav.at(a.x,a.y,a.z)?.i]||95;
   let pose=0,h=84,flip=false,p=a;
-  const moving=t-a.movedAt<3,delta=ang(a,this)-a.direction,side=atan2(sin(delta),cos(delta));
+  const moving=t-a.movedAt<3,delta=ang(a,this)-a.direction,side=spriteAngle(a,delta);
   if(a.stalker)return RK.stagger(this,a,side);
   if(a.rkFake||a.riseAt!=null||a.diedProne){
    const rising=this.sleeperPose(a,skin,room,armed);
@@ -22872,7 +22906,8 @@ window.Welcome=class extends Chapter{
   if(a.life&&a.iceUntil>t){return {pose:0,h,skin,p,flip,armed,v}}
   if(!a.life){
    pose=fallen<5?(armed?13:11):fallen<15?14:15;
-   h=pose===15?min(39,86/(castRatios[skin]?.[15]||2.8)):pose===14?61:84;
+   const ratio=castRatios[skin]||originalProportions[skin];
+   h=pose===15?84/(ratio?.[15]||2.8):pose===14?min(61,81/(ratio?.[14]||1.3)):84;
    if(add&&fallen>=6)add('RCBDC0',lift(a,1.1),57,74,.74,true,true)
   }else if(a.drop&&a.wait>0){
    const rise=max(0,min(117,room-72));
@@ -22891,7 +22926,7 @@ window.Welcome=class extends Chapter{
   }else if((skin==='FSP'||skin==='FSC')&&t-a.thrown<16){
    pose=t-a.thrown<6?9:10;h=82
   }else if(armed&&fire<11){
-   pose=fire<3?10:11;h=pose===11?90:84;
+   pose=fire<3?10:11;h=pose===11?85:84;
    if(add&&fire<3&&a.mark){
     const q=lift(a,65);
     glow(q,91,.86);
@@ -22909,13 +22944,20 @@ window.Welcome=class extends Chapter{
   }else if(!armed&&a.cool>=31&&!moving){
    pose=a.cool>=36?9:10;h=76
   }else if(moving||t-a.looking<3){
-   const step=floor(a.pace/9)%4;flip=side<0;
+   const step=floor((a.pace||0)/10)%4;
    pose=abs(side)<.46?step:abs(side)<.86?4:abs(side)<2.35?5+step%2:7;
-   if(skin==='DPSH'&&pose===6)flip=!flip;
-   h=83+(step%2?1:-1)
+   if(pose===5||pose===6){
+    if(skin==='DPSH'||/^SL[0-7]_$/.test(skin))pose=abs(side)>1.84?6:5
+   }
+   flip=gaitFlip(skin,pose,side);
+   h=83+sin((a.pace||0)*.16)*.8
   }else if(armed){
-   pose=a.noticed?8:0;h=84
-  }else{pose=[0,1,3,1][floor((t+s)/15)%4];h=83+sin((s+t)*.14)}
+   pose=a.noticed&&skin!=='DPSH'&&skin!=='FSW'?9:8;h=84
+  }else{
+   // Poses 0 to 3 are a walking cycle. Keep the feet planted at rest.
+   pose=skin==='soundporter'||skin==='soundwelder'?1:skin==='SL8_'||skin==='SL9_'?0:3;
+   h=83+sin((s+t)*.099)*.78
+  }
   if(skin==='SL8_'||skin==='SL9_'){
    if(!a.life){
     pose=fallen<6?11:fallen<15?14:15;
@@ -22931,7 +22973,7 @@ window.Welcome=class extends Chapter{
   if(skin==='PLS'){
    pose=!a.life?(fallen<6?14:15):hurt<7||a.shocked?14:age<8?8:age<21?9:
     a.wind?(a.wind>5?12:13):moving?(floor((a.pace||0)/9)%2?10:11):9;
-   h=pose===15?31:pose===12?96:85;flip=moving&&side<0
+   h=pose===15?32:pose===12?91:85;flip=false
   }
   // The second sheet for each of the five original cast members adds
   // glances, listening, crouching, a side run and directional pain poses.
@@ -22945,29 +22987,31 @@ window.Welcome=class extends Chapter{
      pose=t<a.duckUntil?24+floor((s+t)/13)%2:age<3?25:age<6?26:27;
      h=[55,65,73,82][pose-24]
     }else if(moving&&(pose===5||pose===6)){
-     pose=20+floor((a.pace||0)/7)%4;flip=side<0;h=80
-    }else if(!moving&&!a.wind&&pose<4&&t-(a.flash??-99)>18){
+     pose=20+floor((a.pace||0)/9)%4;flip=gaitFlip(skin,pose,side);h=82
+    }else if(!moving&&!a.wind&&(pose<4||armed&&!a.noticed&&pose===8)&&t-(a.flash??-99)>18){
      pose=t<a.speakAt&&t>a.speakAt-68?19:[16,17,18,17,17][floor((s+t)/22)%5];h=83
     }
    }
   }
-  if((skin==='soundporter'||skin==='soundwelder')&&a.life){
-   if(!moving&&pose<4&&abs(side)>.53&&Number.isFinite(side))pose=abs(side)>2.35?7:abs(side)>1.23?5:4;
-   if(pose>=4&&pose<=6)flip=side>0
+  if(a.life&&a.wait<=0&&!a.wind&&!a.noticed&&!moving&&abs(side)>.62&&skin!=='PLS'&&
+     (pose<4||pose>=16&&pose<=19||armed&&pose===8)){
+   pose=abs(side)>2.42?7:abs(side)>1.81?6:abs(side)>1.24?5:4;
+   flip=gaitFlip(skin,pose,side)
   }
   if(a.trauma&&a.life&&!a.shocked&&!a.stun&&hurt>=5){
    if(a.trauma===2){
     if(a.wind||fire<8){h=56}
-    else{pose=castRatios[skin]?.length===32?24+floor(a.pace/7)%2:14;h=39+floor(a.pace/9)%2*4}
+    else{pose=castRatios[skin]?.length===32?24:14;
+     h=(pose===24?53:skin==='SL8_'||skin==='SL9_'?42:51)+sin((a.pace||0)*.22)*1.5;flip=false}
    }else if(!a.wind&&fire>=8){
-    if(!moving||floor(a.pace/12)%3===0)pose=castRatios[skin]?.length===32?28:12;
-    h=76+sin(a.pace*.2)*4
+    if(!moving){pose=castRatios[skin]?.length===32?28:12;flip=false}
+    h=(pose===12?60:80)+sin((a.pace||0)*.18)*1.7
    }
   }
   return {pose,h:min(h,room-1),p,armed,flip,v,skin}
  }
  sleeper(add,list,p,skin,flip=false){
-  const at=list.length,w=82,h=w/castRatios[skin][15];
+  const at=list.length,w=82,h=w/(castRatios[skin]||originalProportions[skin])[15];
   add('/graphics/'+skin+15,this.restOnDeck(p,32),h,w);
   if(list.length>at)list[at].flip=flip
  }
@@ -22977,7 +23021,7 @@ window.Welcome=class extends Chapter{
   const f=this.splicerPose(a,add,lift,glow,rays);
   if(!f)return;
   const {pose,h,p,armed,flip,v}=f,n=list.length;
-  const aspect=(f.skin==='PLS'?plasterSizes:castRatios[f.skin])?.[pose];
+  const aspect=(f.skin==='PLS'?plasterSizes:castRatios[f.skin]||originalProportions[f.skin])?.[pose];
   add('/graphics/'+f.skin+pose,a.drop&&a.wait>0||a.apparition?p:this.restOnDeck(p,32),h,aspect&&h*aspect);
   if(list.length>n){list.at(-1).flip=flip;if(a.iceUntil>this.beat)list.at(-1).spectre=4}
   if(a.life&&this.beat-a.dressed<18)glow(lift(p,56),69,.69,true)
@@ -23062,14 +23106,15 @@ window.Welcome=class extends Chapter{
    if(v)girl={...girl,x:v.x+(girl.x-v.x)*f,y:v.y+(girl.y-v.y)*f,z:girl.z+h,moving:t}
   }
   const fleeing=!a.peaceful;
+  if(!fleeing&&girl===a.companion&&!girl.hoist)girl=this.restOnDeck(girl,12);
   if(fleeing&&(!Number.isFinite(a.enraged)||t-a.enraged>28))return;
   const theta=ang(girl,this)-(girl.direction??ang(girl,this)),angle=abs(atan2(sin(theta),cos(theta)));
   const walking=t-girl.moving<4,frame=fleeing?'D':walking?angle>2.2?'D':angle>.9?'C':'A':(t%179<31?'B':'A');
   const alpha=fleeing?ease(1-(t-a.enraged)/28):undefined;
-  if(!fleeing)add('footing',girl,19,32);
+  if(!fleeing&&t-(a.calledAt??-999)>=124)add('footing',girl,19,32);
   const h=(girl.feeding>t?32:49)+(walking?abs(sin(t*.19))*1.45:.6*sin(t*.09));
-  if(fleeing||girl.feeding>t||!RK.quarter(this,add,girl,h,'companion',walking?1+floor(t/10)%2:0,girl.direction??a.direction??0,alpha))
-   add('RCLS'+(walking&&!fleeing&&girl.feeding<=t?'A':frame)+'0',girl,h,38,alpha);
+  if(fleeing||girl.feeding>t||!RK.quarter(this,add,girl,h,'companion',walking?1+floor(t/10)%2:0,girl.direction??a.direction??0,alpha,false,a.companion))
+   add('RCLS'+(walking&&!fleeing&&girl.feeding<=t?'A':frame)+'0',{...girl,z:girl.z-h/94},h,36,alpha);
  }
 
  // Sight and movement have different requirements. A shot can cross a stairwell.
@@ -23311,7 +23356,9 @@ window.Welcome=class extends Chapter{
   const pulse=sin(t*.074),breathe=walking?abs(sin(a.pace*.095))*2.4:pulse*1.4;
   const facing=a.rushing?a.heading:a.wind&&a.mark?ang(a,a.mark):a.direction??a.heading??0;
   const stride=walking&&floor(a.pace/16)%2?1:0;
-  if(!RK.quarter(this,add,a,132+breathe,'brass',colour==='BG'?3:colour==='BR'?2:stride,facing))add('RC'+colour+pose+'0',a,132+breathe,133);
+  const feet=this.restOnDeck(a,14),height=pose==='D'?118:131+breathe;
+  if(!RK.quarter(this,add,feet,height,'brass',colour==='BG'?3:colour==='BR'?2:stride,facing,1,false,a))
+   add('RC'+colour+pose+'0',feet,133+breathe,133);
   glow(lift(a,96+breathe),a.wind?94:59,a.wind?.62+.21*sin(t*.8):a.peaceful?.23+.04*pulse:.45,colour==='BG');
   this.companionArt(a,add)
  }
@@ -23852,15 +23899,15 @@ window.Welcome=class extends Chapter{
     add('/graphics/DPV'+f,a,f===3?75:125,f===3?82:101);glow(lift(a,81),91,.59,this.duel===2);continue
 
    }else if(a.peach){
-    const f=!a.life?t-a.fell<15?14:15:a.stun||t-a.wounded<4?13:t-a.thrown<10?11:a.wind?10:t-a.movedAt<3?[8,9,12,9][floor(a.pace/13)%4]:8;
+    const f=!a.life?t-a.fell<15?14:15:a.stun||t-a.wounded<4?13:t-a.thrown<10?11:a.wind?10:t-a.movedAt<3?[8,9,8,12][floor(a.pace/11)%4]:8;
     const atDeck=this.restOnDeck(a,30);
-    if(!a.life||a.wind||a.stun||t-a.thrown<10||t-a.wounded<4||!RK.quarter(this,add,atDeck,93,'bosses',2,a.direction))add('/graphics/DPSEA'+f,atDeck,f===15?39:f===14?66:93);
+    if(!a.life||a.wind||a.stun||t-a.thrown<10||t-a.wounded<4||!RK.quarter(this,add,atDeck,93,'bosses',2,a.direction,1,false,a))add('/graphics/DPSEA'+f,atDeck,f===15?37:f===14?65:93);
     if(!a.life)continue
-   }else if(!a.daddy&&!a.dentist){
+   }else if(!a.daddy&&!a.dentist&&!a.stein){
     this.splicerArt(a,add,lift,s,glow,rays);if(!a.life||a.wait>0)continue
    }else if(!a.life){
-    if(a.variant)this.variantArt(a,add,glow,lift,t);else if(a.daddy)add('RCBRF0',this.restOnDeck(a,40),85,139);
-    else add(a.dentist?'RCDNF0':'RCFOF0',this.restOnDeck(a,32),32,82);
+    if(a.variant)this.variantArt(a,add,glow,lift,t);else if(a.daddy)add('RCBRF0',this.restOnDeck(a,40),133,133);
+    else add(a.dentist?'RCDNF0':'RCSTI0',lift(this.restOnDeck(a,32),-1.9),a.dentist?90:89,a.dentist?75:89);
     add('RCBDC0',lift(a,1.1),63,76,.85,true,true);continue
    }else this.medEnemy({a,add,glow,lift,t});
    if(a.shocked){glow(lift(a,44),98,.52,true);
@@ -25014,14 +25061,16 @@ window.Welcome=class extends Chapter{
 
  medEnemy({a,add,glow,lift,t}){
   if(a.stein){
-   let shooting=t-a.flash<7;
-   const f=a.stun?'H':shooting?'MLN'[floor((t-a.flash)/3)]:a.wind?'N':a.cool?'J':'KL'[floor(t/8)%2];
-   if(shooting||a.wind||a.stun||!RK.quarter(this,add,a,96,'bosses',0,a.direction))add('RCST'+f+'0',a,96,96);
+   const shooting=t-a.flash<7,feet=this.restOnDeck(a,16);
+   const f=a.stun?'F':shooting?'MLK'[floor((t-a.flash)/3)]:a.wind?'K':t-a.movedAt<3?(floor(a.pace/15)%2?'N':'O'):'J';
+   if(shooting||a.wind||a.stun||!RK.quarter(this,add,feet,87,'bosses',0,a.direction,1,false,a))add('RCST'+f+'0',lift(feet,-2),96,96);
    if(a.wind||shooting)glow(lift(a,57),shooting?94:31,.78)
   }else if(a.daddy){
    this.guardArt(a,add,glow,lift,t)
   }else if(a.dentist){
-   if(a.wind||a.stun||!RK.quarter(this,add,a,86,'bosses',1,a.direction))add('RCDN'+(a.stun?'E':a.wind?'D':t-a.movedAt<3&&floor(a.pace/13)%2?'C':'B')+'0',a,86,74)
+   const feet=this.restOnDeck(a,16);
+   const pose=a.stun?'E':a.wind?'D':t-a.movedAt<3?'ABAC'[floor((a.pace||0)/11)%4]:'A';
+   if(a.wind||a.stun||!RK.quarter(this,add,feet,86,'bosses',1,a.direction,1,false,a))add('RCDN'+pose+'0',lift(feet,-1.875),90,75)
   }
   else{add('/graphics/DPM7',a,a.stun?76:90+sin(t*.26)*2);if(a.wind&&!a.stun)add('/graphics/DPSI0',lift(a,66+(28-a.wind)*.61),18,16);glow(lift(a,59),a.wind?72:42,.6)}
  }
@@ -25449,7 +25498,7 @@ window.Welcome=class extends Chapter{
    const x=foe.x+cos(m+turn)*speed,y=foe.y+sin(m+turn)*speed,q=nav.at(x,y,foe.z);
    if(!q||nav.blocked[q.i]===2||!this.theatreGate(x,y)||!this.canSee(foe,{x,y,z:q.z},48,48)||hypot(x-this.x,y-this.y)<35)continue;
    Object.assign(foe,{x,y,z:q.z,bearing:m+turn,stride:(foe.stride||0)+speed,stepped:this.beat});
-   Object.assign(a,room.local(foe),{pose:'O',flip:this.beat%16<8});return
+   Object.assign(a,room.local(foe),{pose:floor(foe.stride/15)%2?'N':'O',flip:false});return
   }
   a.side*=-1;foe.pathDue=0;a.pose='J'
  }
@@ -25547,21 +25596,27 @@ window.Welcome=class extends Chapter{
    if(sprite.helmet){
     s.z+=foe?foe.z-o.z:0;delete s.helmet;
     s.z=this.restOnDeck(s,23).z;s.top=h;
-    if(foe?.life&&!a.wind&&!a.volley&&!a.flash&&a.pose!=='O'&&Number.isFinite(foe.bearing)){
-     const d=foe.bearing-ang(foe,this),r=round(atan2(sin(d),cos(d))*4/PI);
+    if(foe?.life&&!a.wind&&!a.volley&&!a.flash&&a.pose!=='O'&&a.pose!=='N'&&Number.isFinite(foe.bearing)){
+     const r=spriteOctant(foe,foe.bearing-ang(foe,this));
      if(r){
       const pic=load('graphics/soundbosses'+(abs(r)-1)+'.png');
       s.img=pic;s.flip=r<0;s.h=s.top=81;s.w=81*(pic.naturalWidth||48)/(pic.naturalHeight||95)
      }
-    }else if(foe?.life&&(a.pose==='O'||a.wind||a.volley||a.flash)&&Number.isFinite(foe.bearing)){
+    }else if(foe?.life&&(a.pose==='O'||a.pose==='N'||a.wind||a.volley||a.flash)&&Number.isFinite(foe.bearing)){
      const delta=foe.bearing-ang(foe,this);
-     const dir=round(atan2(sin(delta),cos(delta))*4/PI),side=abs(dir);
+     const dir=spriteOctant(foe,delta),side=abs(dir);
      if(side){
-      const moving=a.pose==='O'&&t-foe.stepped<3;
+      const moving=(a.pose==='O'||a.pose==='N')&&t-foe.stepped<3;
       const row=moving?[1,0,2,0][floor(foe.stride/8)%4]:0;
       const pic=load('graphics/DPOR'+(row*4+side-1)+'.png');
       s.img=pic;s.flip=dir<0;s.h=81;s.top=81;s.w=81*(pic.naturalWidth||44)/(pic.naturalHeight||88);
-      if(moving&&row)s.z+=1.45
+     }
+    }
+    if(s.img===sprite.img){
+     s.z-=s.h/48;
+     if(a.pose==='K'||a.pose==='L'||a.pose==='M'||a.pose==='J'||a.pose==='N'||a.pose==='O'){
+      const factor=81/(s.h*(a.pose==='N'||a.pose==='O'?89:a.pose==='J'?88:a.pose==='M'?86:85)/96);
+      s.h=s.top=s.h*factor;s.w*=factor
      }
     }
     if(this.stage<12&&!this.operationLive)s.z+=1.1*sin(t*.053)
@@ -27420,11 +27475,19 @@ function armOverlay(g,pen,w,h,psi,moving=0,step=0,normalGrip=false){
  const bob=still?0:Math.sin(g.beat*.105)*.75+moving*1.4*Math.sin(step);
  let drop=psi&&!g.r?0:(9-(g.drawn??9))*8.46;
  const lean=still||active?0:1.45*moving*Math.cos(step*.5)+Math.sin(g.beat*.083)*.58;
- const left=Math.round(w*.5+(m.x-160+lean)*scale-mid*narrow*.47);
- const top=Math.round(h+(m.y-180+Math.max(-1.8,bob)+drop)*scale);
  const X=Math.round(m.w*scale),Y=Math.round(m.h*scale);
+ // Arms are trimmed to the bottom, except during the side stroke of a tool.
+ // Keep the cropped edge outside the viewport while the wrist rotates.
+ const base=w*.5+(m.x-160+lean)*scale-mid*narrow*.47;
+ const club=active&&(tool===2||tool===3),reach=club?Math.max(0,Math.min(1,(f-1)/3,(11-f)/4)):0;
+ const extra=(w-X-base)/scale;
+ const across=extra<=38;
+ const left=Math.round(base+(across?extra*scale*reach:0));
+ const tuck=club&&!across?(suit?[0,2,6,13,24,34,31,21,12,5,1]:[0,3,10,23,45,60,55,34,15,5,1])[f]||0:0;
+ const top=h-Y+Math.round((Math.max(0,drop)+(still?0:Math.max(0,bob+1.45))+tuck)*scale);
+
  pen.save();pen.imageSmoothingEnabled=false;
- if(!psi&&tool===1&&g.left&&active){pen.translate(w,0);pen.scale(-1,1)}
+ if(!psi&&tool===1&&!suit&&g.left&&active){pen.translate(w,0);pen.scale(-1,1)}
  pen.drawImage(img,(f%6)*m.w,Math.floor(f/6)*m.h,m.w,m.h,left,top,X,Y);
  const pin=m.pins[f],rank=pin&&(g.modRank?.(tool)??(g.fittings?.[tool]||+(g.bounty?.upgrade===tool)));
  if(rank){
