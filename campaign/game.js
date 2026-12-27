@@ -20885,7 +20885,7 @@ window.Welcome=class extends Chapter{
   const from={x:a.x,y:a.y,z:a.z+55},to={...a.mark,z:a.mark.z+9};
   const tier=a.nitro?RK.rank(this,'nitro'):0;
   const dud=tier>=2&&(this.deadFuses=(this.deadFuses||0)+1)%(tier>=4?2:4)===0;
-  this.bombs.push({...from,from,to,dud,start:this.beat,duration:35+round(dist(a,to)/24)});
+  this.bombs.push({...from,from,to,dud,start:this.beat,duration:a.variant==='rosie'&&dangerLevel?25+round(dist(a,to)/40):35+round(dist(a,to)/24)});
   this.cueAt('miss',a,.7)
  }
  bombStep(){
