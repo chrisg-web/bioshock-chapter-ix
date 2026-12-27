@@ -9681,7 +9681,8 @@ window.Chapter=class extends Encounter{
  }
  injure(from){
   if(this.hurt)return;
-  this.hp--;this.hurt=28;this.play(this.suitVoice?'fm/divervoice':from?.gunner||from?.k==='turret'?'fm/injury':'fm/pain');if(!this.hp)this.finish('lost')
+  const heavy=(from?.daddy&&from.variant!=='rosie')||(from?.mine&&from.armed);
+  this.hp=max(0,this.hp-(heavy?2:1));this.hurt=28;this.play(this.suitVoice?'fm/divervoice':from?.gunner||from?.k==='turret'?'fm/injury':'fm/pain');if(!this.hp)this.finish('lost')
  }
  patrol(a){
   if(!a.life)return;
@@ -15417,7 +15418,7 @@ window.Welcome=class extends Chapter{
   if(a.cool)a.cool--;
   const clear=d<660&&abs(a.z-this.z)<(rosie?125:49)&&this.canSee(a,this,rosie?93:77,49);
   if(clear){
-   if(dangerLevel===3&&a.variant==='rosie'){
+   if(dangerLevel===3){
     const m=a.memory;a.memory=a.trail;this.trackTarget(a);a.memory=m
    }
    a.trail={x:this.x,y:this.y,z:this.z,t}
@@ -15431,7 +15432,9 @@ window.Welcome=class extends Chapter{
    return
   }
   if(a.wind){
+   if(clear&&a.attack==='dash')this.aimRush(a);
    if(dangerLevel&&clear&&a.wind>14&&a.attack==='rivet')a.mark=this.enemyMark(a,12);
+   if(dangerLevel>=2&&clear&&a.wind>16&&a.attack==='mine')a.mark=this.enemyMark(a,18);
    if(--a.wind)return;
    const m=a.mark;
    if(a.attack==='rivet'){
@@ -15439,9 +15442,9 @@ window.Welcome=class extends Chapter{
     const f=this.traceWorld(a,m,96,48);
     a.end={x:a.x+(m.x-a.x)*f,y:a.y+(m.y-a.y)*f,z:a.z+96+(m.z+48-a.z-96)*f};
     if(f>=1&&clear&&near(this,m,32))this.injure(a);
-    a.cool=27
+    a.cool=dangerLevel>=2?20:24
    }else if(a.attack==='mine'){
-    this.throwBomb(a);this.bombs.at(-1).mine=true;a.thrown=t;a.cool=47
+    this.throwBomb(a);this.bombs.at(-1).mine=true;a.thrown=t;a.cool=40
    }else if(a.attack==='dash'){
     a.heading=ang(a,m);a.rushing=43;this.cueAt('med659',a,.75)
    }else{
@@ -15466,14 +15469,14 @@ window.Welcome=class extends Chapter{
   if(t-a.impact<18||t-a.fired<13||t-a.thrown<11)return;
   if(rosie&&clear&&d<355){
    const h=ang(a,this)+(d<122?PI:PI*.5*a.side);
-   if(!this.guardMove(a,{x:a.x+11*cos(h),y:a.y+11*sin(h)},1.21))a.side*=-1;
+   if(!this.guardMove(a,{x:a.x+11*cos(h),y:a.y+11*sin(h)},1.55))a.side*=-1;
    return
   }
   const dest=a.trail;if(!dest||t-dest.t>220||d<64&&clear)return;
-  if(clear&&this.guardLane(a,dest)){this.guardMove(a,dest,rosie?1.9:2.91);return}
+  if(clear&&this.guardLane(a,dest)){this.guardMove(a,dest,rosie?2.23:3.45);return}
   if(!a.route||t>=a.repath){a.route=this.guardRoute(a,dest);a.repath=t+24}
   while(a.route.length&&dist(a,a.route[0])<3)a.route.shift();
-  if(a.route.length)this.guardMove(a,a.route[0],2.32)
+  if(a.route.length)this.guardMove(a,a.route[0],rosie?2.32:2.9)
  }
  variantArt(a,add,glow,lift,t){
   const rosie=a.variant==='rosie',stun=a.stun||a.shocked,walking=t-a.movedAt<3;
@@ -22372,6 +22375,11 @@ window.Welcome=class extends Chapter{
   }
   return true
  }
+ aimRush(a){
+  if(dangerLevel<2||a.wind<=14)return;
+  const mark=this.enemyMark(a,7);
+  if(this.guardLane(a,mark))a.mark=mark
+ }
  guardHunt(a){if(a.variant)return this.variantHunt(a);
   if(a.peaceful||!a.life)return;
   if(a.stun||a.shocked){
@@ -22381,7 +22389,7 @@ window.Welcome=class extends Chapter{
   if(a.cool)a.cool--;
   const t=this.beat,d=dist(this,a),clear=abs(a.z-this.z)<50&&this.canSee(a,this,75,this.eye);
   if(clear){
-   if(dangerLevel===3&&a.variant==='rosie'){
+   if(dangerLevel===3){
     const m=a.memory;a.memory=a.trail;this.trackTarget(a);a.memory=m
    }
    a.trail={x:this.x,y:this.y,z:this.z,t}
@@ -22395,6 +22403,7 @@ window.Welcome=class extends Chapter{
    return
   }
   if(a.wind){
+   if(clear&&a.lunge)this.aimRush(a);
    if(!--a.wind){
     if(a.lunge){
      a.rushing=35;a.heading=ang(a,a.mark);
@@ -22424,7 +22433,7 @@ window.Welcome=class extends Chapter{
    skip=i;target=a.route[i]
   }
   if(skip)a.route.splice(0,skip);
-  if(!this.guardMove(a,target,2.4))a.repath=min(a.repath,t+4)
+  if(!this.guardMove(a,target,2.9))a.repath=min(a.repath,t+4)
  }
  guardArt(a,add,glow,lift,t){if(a.variant)return this.variantArt(a,add,glow,lift,t);
   const walking=t-a.movedAt<3;
