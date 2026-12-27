@@ -105,7 +105,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
 @media(pointer:coarse) and (not (any-pointer:fine)){#help label.mouseOption{display:none}}
 #skipScene{position:absolute;top:12%;right:2.2%;width:min(13vw,23vh);height:7vh;pointer-events:auto;z-index:22;opacity:.93;background:#091514c0;border:1px solid #99683f;padding:5px;cursor:pointer}#skipScene img{height:100%;max-width:100%;object-fit:contain}#skipScene[hidden]{display:none}
 </style>
-<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=dd44c04b0d07e730a137"></head>
+<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=707250d280eccdb7d97e"></head>
 <body><style>
 #trialLab{box-sizing:border-box;width:min(94vw,148vh,980px);height:min(90vh,620px);padding:clamp(10px,2.6vh,23px);color:#efce84;background:repeating-linear-gradient(90deg,#0000 0 18px,#09202533 19px 21px),linear-gradient(135deg,#17393c,#061317 65%);border:3px solid #956432;outline:1px solid #ffcf77;outline-offset:-7px;box-shadow:inset 0 0 65px #010607,0 9px 24px #000;margin:auto;overflow:auto}
 #trialLab::backdrop{background:#030809da}
@@ -219,7 +219,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
  async function worker(){while(next<files.length&&!failed)await fetchBank(files[next++])}
  async function launch(){
   gauge(0);await Promise.all(Array.from({length:5},worker));gauge(.96);
-  const script=document.createElement('script');script.src='game.js?v=dd44c04b0d07e730a137';
+  const script=document.createElement('script');script.src='game.js?v=707250d280eccdb7d97e';
   script.onerror=window.raptureError;script.onload=()=>gauge(.99);document.body.appendChild(script)
  }
  launch().catch(e=>{console.error(e);window.raptureError()})
