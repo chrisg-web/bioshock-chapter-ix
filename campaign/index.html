@@ -105,7 +105,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
 @media(pointer:coarse) and (not (any-pointer:fine)){#help label.mouseOption{display:none}}
 #skipScene{position:absolute;top:12%;right:2.2%;width:min(13vw,23vh);height:7vh;pointer-events:auto;z-index:22;opacity:.93;background:none;border:0;padding:5px;cursor:pointer}#skipScene img{height:100%;max-width:100%;object-fit:contain}#skipScene[hidden]{display:none}
 </style>
-<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=c46f17726d603c61a532"></head>
+<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=cf01d54620ee3967327b"></head>
 <body><style>
 #trialLab{box-sizing:border-box;width:min(94vw,148vh,980px);height:min(90vh,620px);padding:clamp(10px,2.6vh,23px);color:#efce84;background:repeating-linear-gradient(90deg,#0000 0 18px,#09202533 19px 21px),linear-gradient(135deg,#17393c,#061317 65%);border:3px solid #956432;outline:1px solid #ffcf77;outline-offset:-7px;box-shadow:inset 0 0 65px #010607,0 9px 24px #000;margin:auto;overflow:auto}
 #trialLab::backdrop{background:#030809da}
@@ -225,7 +225,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
 <div class="fault"><div class="signal" role="img" aria-label="Signal lost"></div><div class="actions"><button type="button" id="retryLaunch" aria-label="Retry"></button></div></div>
 </div><script>
 (()=>{
- const files=[["cargo/00.bin?v=c775adfdc55104d0eda5",4779752],["cargo/01.bin?v=3c294f90612c48f86259",4781463],["cargo/02.bin?v=23f064540f88f1a6684c",4787145],["cargo/03.bin?v=f29fe3d66e4d94969df9",4768830],["cargo/04.bin?v=be97f0fa86486771bb87",4794319],["cargo/05.bin?v=7bd1b7315277c31d4cc9",4711318],["cargo/06.bin?v=ba0e27cbe9be7ea46ca4",4790956],["cargo/07.bin?v=c13de6c492d13650c072",4738080],["cargo/08.bin?v=41d9dccf75b4a78f4f6b",4702431],["cargo/09.bin?v=0bd5db579a11be638860",4798175],["cargo/10.bin?v=6f73137338baffc39cc8",4798367],["cargo/11.bin?v=8542ac60a53a38371839",4791523],["cargo/12.bin?v=abec4160cd4a16cfc667",4693355],["cargo/13.bin?v=c2c3e13e58478b15e806",4797375],["cargo/14.bin?v=28532ee7161ddd026cf1",4755880],["cargo/15.bin?v=a19b892782a3067138ce",4799199],["cargo/16.bin?v=dd6d733a77798ade2bc2",4792174],["cargo/17.bin?v=a69c8b7ac39b8c5fecbc",2081779]],media=window.raptureMedia=[],all=files.reduce((n,f)=>n+f[1],0);
+ const files=[["cargo/00.bin?v=c775adfdc55104d0eda5",4779752],["cargo/01.bin?v=3c294f90612c48f86259",4781463],["cargo/02.bin?v=84492e2e5d413f6b4182",4765239],["cargo/03.bin?v=9010e67692461f6802e7",4768830],["cargo/04.bin?v=1c3d88a5c64c7ef5331b",4794319],["cargo/05.bin?v=6afc9986ad323a17f24d",4711318],["cargo/06.bin?v=1cb7bb9015938d6529da",4790956],["cargo/07.bin?v=e971d48bc71ac22dd8f7",4738080],["cargo/08.bin?v=3e6a2deb6e4ce7dd0f60",4702431],["cargo/09.bin?v=2a8fb33b3a07676a3dd3",4798175],["cargo/10.bin?v=320f9a387b2f5d721b6a",4798367],["cargo/11.bin?v=8bdfec361569ac1863e1",4791523],["cargo/12.bin?v=e633fca4318cd667840c",4693355],["cargo/13.bin?v=b98c6659c4ac542df0a7",4797375],["cargo/14.bin?v=fc2e52cf1c60a8565018",4755880],["cargo/15.bin?v=e45dc6f3bc9c3b234c8b",4799199],["cargo/16.bin?v=ef077ac65a34046e0f7d",4792174],["cargo/17.bin?v=025fed4e896dc6061405",2081779]],media=window.raptureMedia=[],all=files.reduce((n,f)=>n+f[1],0);
  const hatch=document.getElementById('hatch'),meter=hatch.querySelector('.dial');
  const lamps=hatch.querySelectorAll('.lamps i'),retry=document.getElementById('retryLaunch');
  let done=0,next=0,failed=false;
@@ -261,7 +261,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
  async function worker(){while(next<files.length&&!failed)await fetchBank(files[next++])}
  async function launch(){
   gauge(0);await Promise.all(Array.from({length:5},worker));gauge(.96);
-  const script=document.createElement('script');script.src='game.js?v=c46f17726d603c61a532';
+  const script=document.createElement('script');script.src='game.js?v=cf01d54620ee3967327b';
   script.onerror=window.raptureError;script.onload=()=>gauge(.99);document.body.appendChild(script)
  }
  launch().catch(e=>{console.error(e);window.raptureError()})
