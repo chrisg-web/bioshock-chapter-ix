@@ -3962,6 +3962,10 @@ void main(){
  float repeatSize=float(flags[tile]>>4);
  vec3 v=eye-p;float d=length(v);v/=max(.001,d);
  vec3 n=normalize(cross(dFdx(p),dFdy(p)));if(dot(n,v)<0.)n=-n;
+ if(course==6){
+  float value=1.-.35*smoothstep(45.,790.,d);
+  color=vec4(indexedRGB(vec3(1.,.78,.38)*value),1.);return;
+ }
  if(fl==6)discard;
  if(fl==12){
   vec2 cell=floor(vec2((p.x+p.y)*.54,(p.z+clock*88.)*.15));
@@ -8190,6 +8194,309 @@ function rebuildRelief(scene,n,raw,shape,makeMesh,taken){
   totals.details[type]=(totals.details[type]||0)+count.get(k)
  }
 }
+// The low works connect Heat Loss with Kyburz's workshop and the bomb room.
+// All distances below are in walking units, on the same axes as the player.
+const worksVolumes=[
+ [-128,-4640,-324,2112,-4480,-90],
+ [2112,-4640,-345,3144,-3840,-124],
+ [2816,-4960,-340,3424,-4640,-126]
+];
+function worksDeck(x,y){
+ if(y>=-4640&&y<=-4480&&x>=-128&&x<2112)
+  return -230.4-8*Math.min(8,Math.max(0,Math.floor((x-444)/32)+1));
+ if(y>=-4640&&y<=-3840&&x>=2112&&x<=3144)return -294.4;
+ if(y>=-4960&&y< -4640&&x>=2816&&x<=3424){
+  if(x<2860)return x<2836?-243.2:-254.4;
+  return -294.4+7.2*Math.min(4,Math.floor((-y-4644)/24)+1)
+ }
+}
+function worksGrid(scene){
+ const nav=scene.nav,{pts,cells}=nav,live=new Set(),removed=new Set(),changes=new Set();
+ for(let y=-4960;y<=-3840;y+=8)for(let x=-128;x<=3424;x+=8){
+  const z=worksDeck(x,y);if(z===undefined)continue;
+  const k=nav.key(x,y),stack=cells[k]??=[];
+  let best=null;
+  for(const p of stack)if(p.z< -123&&p.z> -370&&(!best||Math.abs(p.z-z)<Math.abs(best.z-z)))best=p;
+  for(const p of stack)if(p!==best&&p.z< -123&&p.z> -370){p.retired=true;p.access=false;removed.add(p)}
+  const rest=stack.filter(p=>!p.retired);
+  if(!best){
+   best={i:pts.length,k,x,y,z,next:[],seen:0};
+   pts.push(best);rest.push(best)
+  }
+  best.z=z;best.access=true;best.works=true;
+  live.add(best);cells[k]=rest;changes.add(k)
+ }
+ for(const p of removed){p.next=[];nav.rimLinks.delete(p.i);nav.stepLinks.delete(p.i)}
+ const dirs=[1,-1,nav.w,-nav.w];
+ for(const k of changes)for(const off of [0,...dirs]){
+  for(const p of cells[k+off]||[]){
+   if(p.z> -115||p.z< -395||p.fitted)continue;
+   p.fitted=true;
+   if(live.has(p)){p.next=[];nav.rimLinks.delete(p.i);nav.stepLinks.delete(p.i)}
+   p.next=p.next.filter(v=>!v.retired&&!live.has(v));
+   for(const d of dirs){
+    const v=nav.hit(p.k+d,p.z,17.65);
+    if(v&&(live.has(v)||live.has(p))&&!p.next.includes(v))p.next.push(v)
+   }
+   if(nav.rimLinks.has(p.i))nav.rimLinks.set(p.i,p.next.concat((nav.stepLinks.get(p.i)||[]).filter(q=>!q.retired&&!live.has(q))))
+  }
+ }
+ for(const key of ['room','blocked','wide'])if(nav[key]){
+  const data=new Uint8Array(pts.length);data.set(nav[key]);
+  for(const p of live)data[p.i]=key==='room'?94:key==='wide'?1:0;
+  for(const p of removed)data[p.i]=key==='blocked'?2:0;
+  nav[key]=data
+ }
+ nav.queue.length=pts.length;
+ // Keep the original recordings and pickup IDs on reachable surfaces.
+ const sites={11236:[-416,-3920,-484],11602:[1968,-3832,-294.4],11214:[728,-1112,210],7600:[2544,-3912,-294.4]};
+ if(scene.patrol)scene.patrol[7600]=[[6360,9780,-736],[7460,9780,-736],[7460,9980,-736],[6320,9980,-736]];
+ for(const p of scene.points){
+  if(sites[p[0]]){
+   const [x,y,z]=sites[p[0]];
+   p[5]=Math.round(x*2.5);p[6]=Math.round(-y*2.5);p[7]=Math.round(z*2.5)
+  }
+  if(p[0]===8388){p[5]=6350;p[6]=11520}
+  const z=worksDeck(p[5]*.4,-p[6]*.4);
+  if(z!=null&&Math.abs(p[7]*.4-z)<90)p[7]=Math.round(z*2.5)
+ }
+ const inside=p=>worksDeck(p.x,p.y)!=null&&p.z< -123&&p.z> -375;
+ for(const key of ['pixelProps','aisleProps'])if(Array.isArray(scene[key]))scene[key]=scene[key].filter(p=>!inside(p));
+ scene.works={cells:live.size};
+}
+function buildWorks(scene,mesh){
+ worksGrid(scene);
+ const {RCPANEL:oak,RCCOL:column,RCGOLD:gold,RCLAMP:lit,RCVENT:iron,RCLINE:steel,RCTILE:tile}=scene.finishes;
+ const {min,max,round,abs}=Math;
+ let v=[],f=[],id=-1324000;
+ function finish(label){
+  const b=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<v.length;i+=6)for(let j=0;j<3;j++){b[j]=min(b[j],v[i+j]);b[j+3]=max(b[j+3],v[i+j])}
+  const key=mesh(label,v,f,b,id--);scene.names[key]=label;
+  v=[];f=[]
+ }
+ function face(m,a,b,c,d,U=1,V=1){
+  const i=v.length/6;
+  for(const [q,u,t] of [[a,0,V],[b,U,V],[c,U,0],[d,0,0]])v.push(q[0]*2.5,-q[1]*2.5,q[2]*2.5,u,t,m);
+  f.push(i,i+1,i+2,i,i+2,i+3)
+ }
+ function top(m,x,y,X,Y,z){
+  face(m,[x,y,z],[X,y,z],[X,Y,z],[x,Y,z],max(1,round(abs(X-x)/84)),max(1,round(abs(Y-y)/84)))
+ }
+ // axis 0 is a wall across the passage. Positive u points right when looking east.
+ function panel(m,axis,t,l,r,z,Z){
+  const pt=(a,h)=>axis?[a,t,h]:[t,-a,h];
+  face(m,pt(l,z),pt(r,z),pt(r,Z),pt(l,Z),m>=2048?1:max(1,round((r-l)/91)),m>=2048?1:max(1,round((Z-z)/112)))
+ }
+ function box(m,x,y,X,Y,z,Z){
+  top(m,x,y,X,Y,z);top(m,x,y,X,Y,Z);
+  for(const c of [x,X])panel(m,0,c,-Y,-y,z,Z);
+  for(const c of [y,Y])panel(m,1,c,x,X,z,Z)
+ }
+ function lamp(x,y,z,warm=true){
+  scene.lights.push([2.5*x,-2.5*y,2.5*z,643,1.4,...(warm?[92,181,255]:[240,211,85])])
+ }
+ function windowBay(axis,t,l,r,z,Z,side,sea=true){
+  const k=t+side*.32;
+  panel(steel,axis,t,l,r,z-7,z+26);panel(iron,axis,t,l,r,Z-23,Z+4);
+  panel(sea?2048+round((r-l)*.5):oak,axis,t,l,r,z+26,Z-23);
+  for(const h of [z+9,z+25,Z-25,Z-9])panel(gold,axis,k,l,r,h,h+2);
+  for(const x of [l,r-10]){
+   panel(column,axis,k,x,x+10,z,Z);
+   panel(gold,axis,k+side*.4,x+4,x+6,z+9,Z-8)
+  }
+ }
+ const font={N:[17,25,25,21,19,19,17],I:[31,4,4,4,4,4,31],T:[31,4,4,4,4,4,4],R:[30,17,17,30,20,18,17],O:[14,17,17,17,17,17,14],E:[31,16,16,30,16,16,31],M:[17,27,21,21,17,17,17],P:[30,17,17,30,16,16,16],0:[14,17,19,21,25,17,14],1:[4,12,4,4,4,4,14],2:[14,17,1,2,4,8,31],6:[14,16,16,30,17,17,14]};
+ function plaque(text,axis,t,u,z,size,side=-1){
+  const half=(text.length*6-1)*size*.5;
+  panel(gold,axis,t,u-half-7,u+half+7,z-5,z+size*7+5);
+  panel(iron,axis,t+side*.45,u-half-5,u+half+5,z-3,z+size*7+3);
+  for(let i=0;i<text.length;i++)for(let j=0;j<7;j++){
+   const bits=font[text[i]][j];
+   for(let b=0;b<5;b++)if(bits&(16>>b)){
+    const start=b;while(b<4&&bits&(8>>b))b++;
+    const left=(i*6+start)*size-half,right=(i*6+b+1)*size-half;
+    panel(3073,axis,t+side*.94,u+(side<0?left:-right),u+(side<0?right:-left),z+(6-j)*size,z+(7-j)*size)
+   }
+  }
+ }
+ function chevron(x,y,h,turn=0){
+  const point=(a,b)=>[x+(turn?-b*turn:a),y+(turn?a*turn:b),h+.31];
+  for(const s of [-1,1])face(gold,point(17,0),point(-1,20*s),point(-11,20*s),point(6,0))
+ }
+ const floor=-294.4,roof=-151;
+ // Eight low risers. The mesh and every floor sample share the same height function.
+ const edges=[-128,444,476,508,540,572,604,636,668,2112];
+ for(let i=1;i<edges.length;i++){
+  const l=edges[i-1],r=edges[i],z=worksDeck(l+5,-4560);
+  top(tile,l,-4640,r,-4480,z);
+  for(const y of [-4613,-4510])top(gold,l,y,r,y+3,z+.21);
+  if(i>1){panel(steel,0,l,4480,4640,z,z+8);top(gold,l-3,-4640,l,-4480,z+8.25)}
+ }
+ top(iron,-128,-4640,2112,-4480,-103);
+ const spans=[-128,104,324,524,736,968,1200,1432,1664,1896,2112];
+ for(let j=1;j<spans.length;j++){
+  const l=spans[j-1],r=spans[j],x=(l+r)/2,z=worksDeck(r-1,-4560);
+  for(const side of [-1,1]){
+   let t=-4560+side*80;
+   windowBay(1,t,l,r,z,-103,-side,j!==3&&j!==4);
+   const y=t-side*7;
+   box(column,r-10,min(t,y),r,max(t,y),z-4,-103);
+   panel(3073,1,y-side*.2,r-8,r-2,z+39,z+71)
+  }
+  box(steel,r-12,-4640,r,-4480,-117,-101);
+  box(gold,r-8,-4640,r-5,-4480,-119,-117);
+  box(lit,r-10,-4592,r-2,-4528,-120,-119);
+  if(j%2===0||j===1)lamp(x,-4560,z+71,j%4===2||j===1);
+  if(j>4||j===2)chevron(x,-4560,z)
+ }
+ for(const x of [316,1180,2044]){
+  box(iron,x,-4628,x+9,-4492,-141,-104);
+  plaque('NITRO',0,x-.5,4560,-134,2.75)
+ }
+ finish('Pressure gallery');
+ // Two wide entrances meet on a common deck. Nothing crosses the sightline
+ // between the approach and the illuminated chemical cage.
+ top(tile,2112,-4640,3144,-3840,floor);
+ top(iron,2112,-4640,3144,-3840,roof);
+ for(const y of [-4284,-4198])top(gold,2176,y,3074,y+3,floor+.18);
+ for(const x of [2184,2264])top(gold,x,-4558,x+3,-3944,floor+.24);
+ for(const x of [2960,3085])top(gold,x,-4640,x+3,-4270,floor+.24);
+ for(const x of [2290,2430,2570,2710,2850,2960])chevron(x,-4240,floor);
+ for(const y of [-4520,-4380])chevron(2224,y,floor,1);
+ for(const y of [-3970,-4100])chevron(2224,y,floor,-1);
+ for(const side of [0,1]){
+  const t=side?-3840:-4640;
+  const l=side?2304:2752,r=side?3144:2904,count=side?4:1;
+  for(let j=0;j<count;j++)windowBay(1,t,l+(r-l)*j/count,l+(r-l)*(j+1)/count,floor,roof,side?-1:1,true);
+ }
+ panel(steel,0,2112,4096,4480,floor,roof);
+ panel(gold,0,2112.2,4096,4480,floor+14,floor+16);
+ panel(steel,1,-4640,2112,2192,floor,roof);
+ panel(iron,1,-4640,3104,3424,floor,roof);
+ for(const [a,b] of [[3840,4050],[4050,4150],[4330,4480],[4480,4640]])windowBay(0,3144,a,b,floor,roof,-1,true);
+ for(const x of [2360,2640,2900]){
+  box(steel,x,-4640,x+20,-3840,roof-15,roof);
+  for(const y of [-4520,-4240,-3950]){
+   box(gold,x+2,y-46,x+18,y+46,roof-18,roof-15);
+   box(lit,x+4,y-42,x+16,y+42,roof-19,roof-18)
+  }
+ }
+ for(const y of [-4520,-3980]){
+  for(const x of [2380,2740]){
+   box(steel,x-22,y-22,x+22,y+22,floor,roof);
+   for(const z of [floor,floor+17,roof-20])box(gold,x-24,y-24,x+24,y+24,z,z+3);
+   for(const side of [-1,1])panel(lit,0,x+side*22.3,-y-4,-y+4,floor+34,floor+85)
+  }
+  lamp(2520,y,floor+96,false)
+ }
+ // Oversized brass fascia and an inset key panel, all on the far side of the trigger.
+ panel(iron,0,3144,4148,4332,floor,roof);
+ box(steel,3078,-4312,3144,-4168,floor,roof);
+ panel(oak,0,3077,4174,4306,floor+9,roof-4);
+ for(const y of [-4307,-4179]){
+  box(column,3064,y-6,3084,y+6,floor,roof);
+  box(3073,3062,y-3,3064,y+3,floor+19,floor+98)
+ }
+ for(const z of [floor+6,floor+89,floor+130])box(gold,3060,-4313,3078,-4167,z,z+4);
+ plaque('NITRO',0,3058,4240,floor+98,3.65);
+ box(iron,3051,-4291,3080,-4189,floor+8,floor+26);
+ for(let y=4202;y<=4281;y+=13)panel(gold,0,3076,y,y+2,floor+28,floor+82);
+ box(steel,3054,-4292,3078,-4260,floor+39,floor+74);
+ for(let j=0;j<3;j++)for(let k=0;k<3;k++)panel(j===2&&k===0?lit:gold,0,3053,4266+k*7,4271+k*7,floor+45+7*j,floor+50+7*j);
+ lamp(2992,-4240,floor+71);lamp(2232,-4240,floor+79);
+ plaque('NITRO',0,2474,4240,-194,4.1);
+ box(iron,2476,-4312,2486,-4168,-202,roof);
+ for(const x of [2476,2824]){
+  box(steel,x,-4618,x+10,-3862,roof-25,roof-15);
+  for(const s of [-1,1]){
+   const y=-4240+s*98;
+   box(gold,x-1,y-17,x+12,y+17,roof-26,roof-24);
+   panel(3073,0,x-1,-y-13,-y+13,roof-23,roof-18)
+  }
+ }
+ lamp(2612,-4240,-218);lamp(2800,-4240,-233,false);
+ finish('Kyburz chemical stores');
+ // A short flight goes straight from the cage to the assembly table.
+ for(let j=0;j<5;j++){
+  const Y=-4640-j*24,y=j===4?-4960:Y-24,z=worksDeck(3000,Y-8);
+  top(tile,2860,y,3424,Y,z);
+  if(j<4){panel(steel,1,y,2860,3424,z,z+7.2);top(gold,2860,y-3,3424,y,z+7.42)}
+ }
+ top(tile,2816,-4960,2836,-4640,-243.2);top(tile,2836,-4960,2860,-4640,-254.4);
+ panel(steel,0,2836,4640,4960,-254.4,-243.2);panel(steel,0,2860,4640,4960,-294.4,-254.4);
+ top(iron,2816,-4960,3424,-4640,-141);
+ for(let j=0;j<2;j++)windowBay(0,3424,4640+j*160,4800+j*160,-294.4,-141,-1,j===1);
+ windowBay(1,-4960,2816,3200,-266,-141,1,false);
+ box(steel,2896,-4650,3104,-4638,-188,-141);
+ plaque('EMP',1,-4637,3000,-177,3.4,1);
+ lamp(3024,-4692,-182);lamp(3300,-4800,-188,false);
+ finish('Assembly bench passage')
+}// Keep the indicated line down the centre of the gallery, including the turn
+// into the room. Keep the original guide for anyone approaching from above.
+function worksRoute(g,goal){
+ const {x,y,z,nav}=g;
+ if(z> -160||x< -980||x>3490||y> -3510)return;
+ const points=[];
+ if(goal===g.goals[5]||goal.id===12052){
+  if(x<2100&&y< -4360){
+   if(x< -130)points.push([-176,-4560]);
+   if(goal===g.goals[5]){
+    if(x<2120)points.push([2224,-4560]);
+    points.push([2224,-4240])
+   }
+  }else if(x<2350&&x>1600&&goal===g.goals[5]){
+   if(x<2112&&y> -4096)points.push([2224,-3992]);
+   points.push([2224,-4240])
+  }
+ }else if(goal===g.goals[6]&&x>=2792&&y> -4640){
+  points.push([3024,-4800])
+ }
+ if(!points.length)return;
+ const route=[];let start=g;
+ for(const [x,y] of points.concat([[goal.x,goal.y]])){
+  const dest=nav.at(x,y,worksDeck(x,y)??(x===-176?-230.4:goal.z));
+  if(!dest)return;
+  const path=nav.path(start,dest,false,null,true);if(!path.length)return;
+  route.push(...(route.length?path.slice(1):path));start=dest
+ }
+ return route
+}
+// Re-seat an old save on its own storey. New props and the retired stairs can
+// otherwise put someone inside a pilaster or just below the deck.
+function fitWorksSave(g,saved){
+ const nav=g.nav;
+ for(const a of g.foes){
+  if(a.z> -165||!a.life)continue;
+  if(a.daddy&&a.peaceful&&Math.hypot(a.x+150,a.y+4528)<132){
+   Object.assign(a,{x:2544,y:-3912,z:-294.4,route:null,repath:0,stops:g.view.real.patrol[7600]})
+  }
+  if(!a.daddy&&Math.hypot(a.x-3024,a.y+4240)<87&&(!saved||!a.greeted)){
+   Object.assign(a,{x:2896,y:-4408,z:-294.4,route:null,repath:0})
+  }
+ }
+ if(!saved)return;
+ for(const obj of [g,...g.foes]){
+  const z=worksDeck(obj.x,obj.y);
+  if(z==null||obj.z>=-123||obj.z< -372)continue;
+  const at=nav.key(obj.x,obj.y);
+  let found=null,score=Infinity;
+  for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++){
+   const q=nav.hit(at+i+j*nav.w,z,52);
+   if(!q?.works||q.z> -123)continue;
+   const edges=nav.rimLinks.get(q.i)||q.next;
+   if(edges.length<3)continue;
+   const inRack=q.x>3040&&q.y> -4324&&q.y< -4156;
+   const inPost=[2380,2740].some(x=>Math.abs(q.x-x)<31)&&[-4520,-3980].some(y=>Math.abs(q.y-y)<31);
+   if(inPost||inRack)continue;
+   const d=(q.x-obj.x)**2+(q.y-obj.y)**2+(q.z-z)**2;
+   if(d<score){score=d;found=q}
+  }
+  if(found){obj.z=found.z;if(score>33){obj.x=found.x;obj.y=found.y}}
+ }
+ g.rimRoute=null;g.bearingCache=null
+}
+
 // Clearance boxes in player units (centre, sill, two half-widths and height).
 // Trim only the affected instance. A doorway shared by rooms elsewhere retains
 // its own shape. The renderer, wall survey and sight checks share these bounds.
@@ -8210,6 +8517,13 @@ function fitPassages(scene,n,raw,shape,built,makeMesh){
  const {abs,min,max}=Math;
  const open=scene.apertures=new Map();
  const boxes=cuts.map(([x,y,z,a,b,h])=>[x-a,y-b,z,x+a,y+b,z+h]);
+ if(n===8){
+  boxes.push(...worksVolumes);
+  const panels=new Set();
+  for(const [id,item] of scene.doorParts)if(item.door.actor===3083){panels.add(id);panels.add(id-1)}
+  scene.instances=scene.instances.filter(i=>!panels.has(i[0]));
+  scene.slidingDoors=scene.slidingDoors.filter(d=>d.actor!==3083)
+ }
  const overlap=(a,b)=>a[0]<b[3]&&a[1]<b[4]&&a[2]<b[5]&&a[3]>b[0]&&a[4]>b[1]&&a[5]>b[2];
  const bb=poly=>{
   let b=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
@@ -8220,7 +8534,7 @@ function fitPassages(scene,n,raw,shape,built,makeMesh){
   const bounds=bb(poly);
   if(!overlap(bounds,box)){out.push(poly);return}
   // Keep platforms underfoot, including the slanted faces of steps.
-  if(bounds[5]<box[2]+(n===4?11:22)&&bounds[5]-bounds[2]<17){out.push(poly);return}
+  if(!(n===8&&worksVolumes.includes(box))&&bounds[5]<box[2]+(n===4?11:22)&&bounds[5]-bounds[2]<17){out.push(poly);return}
   const pieces=[];
   for(const k of [2,5,0,3,1,4]){
    const ax=k%3+6,s=k>2?-1:1,inner=[],outer=[];
@@ -8276,7 +8590,8 @@ function fitPassages(scene,n,raw,shape,built,makeMesh){
   inst[1]=makeMesh(label,verts,faces,[x,y,z,X,Y,Z],null,key);scene.names[key]=label;
  }
  scene.instances=scene.instances.filter(a=>!a.gone);
- if(scene.sight)scene.sight.openings=open
+ if(scene.sight)scene.sight.openings=open;
+ if(n===8)buildWorks(scene,makeMesh)
 }
 
 // Rendered walls in world coordinates. Sectors can share an XY position across
@@ -15958,6 +16273,7 @@ window.Welcome=class extends Chapter{
   }
   if(n===8){
    this.midBodies=[[-520,15940,-576],[-520,17260,-576],[-520,18480,-576]].map(p=>at(...p));
+   fitWorksSave(this,saved);
    this.midExit=this.goals[9];
    const guard=this.machines.find(p=>p.id===9480);
    if(guard&&!d.wahl&&this.leg<=5)guard.off=1e7;
@@ -19239,10 +19555,16 @@ window.Welcome=class extends Chapter{
  clearCourse(a,b){
   if(!b||abs(a.z-b.z)>61||!this.canSee(a,b,44,43))return false;
   const nav=this.nav,d=dist(a,b),n=max(1,Math.ceil(d/4));
-  let old=nav.at(a.x,a.y,a.z);
+  let old=nav.at(a.x,a.y,a.z),foot=a;
   if(!old)return false;
   for(let j=1;j<=n;j++){
    const f=j/n,k=nav.key(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f);
+   if(this.voyage===8){
+    const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;
+    const cell=nav.hit(k,foot.z,24.11);
+    if(!cell||!wallStep(this,foot,x,y,cell.z))return false;
+    foot={x,y,z:cell.z}
+   }
    if(old.k===k)continue;
    if(!this.voyage&&this.walkGate&&!this.walkGate(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f))return false;
    const advance=(from,key)=>walkEdge(nav,from,key);
@@ -19383,6 +19705,9 @@ window.Welcome=class extends Chapter{
  guideRoute(goal){
   const nav=this.nav;
   if(!goal)return [];
+  if(this.voyage===8){
+   const gallery=worksRoute(this,goal);if(gallery)return gallery
+  }
   if(!this.sea||this.voyage)return nav.path(this,goal,false,null,true);
   const closed=this.locks.filter(p=>this.closed(p));
   const key=[this.stage,...closed.map(p=>p.id)].join('/');

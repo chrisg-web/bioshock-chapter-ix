@@ -105,7 +105,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
 @media(pointer:coarse) and (not (any-pointer:fine)){#help label.mouseOption{display:none}}
 #skipScene{position:absolute;top:12%;right:2.2%;width:min(13vw,23vh);height:7vh;pointer-events:auto;z-index:22;opacity:.93;background:#091514c0;border:1px solid #99683f;padding:5px;cursor:pointer}#skipScene img{height:100%;max-width:100%;object-fit:contain}#skipScene[hidden]{display:none}
 </style>
-<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=67d6488d0f634e0e019d"></head>
+<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=825a8039e363e9e38ca1"></head>
 <body><style>
 #trialLab{box-sizing:border-box;width:min(94vw,148vh,980px);height:min(90vh,620px);padding:clamp(10px,2.6vh,23px);color:#efce84;background:repeating-linear-gradient(90deg,#0000 0 18px,#09202533 19px 21px),linear-gradient(135deg,#17393c,#061317 65%);border:3px solid #956432;outline:1px solid #ffcf77;outline-offset:-7px;box-shadow:inset 0 0 65px #010607,0 9px 24px #000;margin:auto;overflow:auto}
 #trialLab::backdrop{background:#030809da}
@@ -192,7 +192,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
 <div id="hatch" role="status"><img class="crest" src="crest.png" alt="BioShock"><img class="label" src="loading.png" alt="Loading"><div class="gauge"><div id="mercury"></div></div><output id="percentage"></output><button type="button" hidden id="retryLaunch">Try again</button></div>
 <script>
 (()=>{
- const files=[["cargo/00.bin?v=c775adfdc55104d0eda5",4779752],["cargo/01.bin?v=3c294f90612c48f86259",4781463],["cargo/02.bin?v=23f064540f88f1a6684c",4787145],["cargo/03.bin?v=f29fe3d66e4d94969df9",4768830],["cargo/04.bin?v=be97f0fa86486771bb87",4794319],["cargo/05.bin?v=7bd1b7315277c31d4cc9",4711318],["cargo/06.bin?v=ba0e27cbe9be7ea46ca4",4790956],["cargo/07.bin?v=e125b2c96482f1e51c36",1738837],["cargo/08.bin?v=73a12f8b93f2470a93b9",3355155],["cargo/09.bin?v=4f9511dd8ebca4f41ce0",4750383],["cargo/10.bin?v=41fba991909d252f4a17",1880446],["cargo/11.bin?v=4865c35ab175fb686db3",4455855],["cargo/12.bin?v=cce31975646ca60b3821",2122567],["cargo/13.bin?v=39a9c095b2a35d12db6c",4443155],["cargo/14.bin?v=af0e9b788da0a9e5baeb",4777064],["cargo/15.bin?v=fba57e24b8f030356bef",4799665],["cargo/16.bin?v=40718be6d2088556a983",4792706],["cargo/17.bin?v=ced0868560ad2ed89697",4654902],["cargo/18.bin?v=3b5ce78002c91ac14dc9",4727915],["cargo/19.bin?v=5ca75a93915495383da2",1308975]],media=window.raptureMedia=[],all=files.reduce((n,f)=>n+f[1],0);
+ const files=[["cargo/00.bin?v=c775adfdc55104d0eda5",4779752],["cargo/01.bin?v=3c294f90612c48f86259",4781463],["cargo/02.bin?v=23f064540f88f1a6684c",4787145],["cargo/03.bin?v=f29fe3d66e4d94969df9",4768830],["cargo/04.bin?v=be97f0fa86486771bb87",4794319],["cargo/05.bin?v=7bd1b7315277c31d4cc9",4711318],["cargo/06.bin?v=ba0e27cbe9be7ea46ca4",4790956],["cargo/07.bin?v=e125b2c96482f1e51c36",1738837],["cargo/08.bin?v=73a12f8b93f2470a93b9",3355155],["cargo/09.bin?v=4f9511dd8ebca4f41ce0",4750383],["cargo/10.bin?v=41fba991909d252f4a17",1880446],["cargo/11.bin?v=4865c35ab175fb686db3",4455855],["cargo/12.bin?v=cce31975646ca60b3821",2122567],["cargo/13.bin?v=39a9c095b2a35d12db6c",4443155],["cargo/14.bin?v=af0e9b788da0a9e5baeb",4777064],["cargo/15.bin?v=fba57e24b8f030356bef",4799665],["cargo/16.bin?v=40718be6d2088556a983",4792706],["cargo/17.bin?v=ced0868560ad2ed89697",4654902],["cargo/18.bin?v=3b5ce78002c91ac14dc9",4727915],["cargo/19.bin?v=37410db5e31941f0bd99",1304823]],media=window.raptureMedia=[],all=files.reduce((n,f)=>n+f[1],0);
  const part=document.getElementById('percentage'),bar=document.getElementById('mercury'),retry=document.getElementById('retryLaunch');
  let done=0,next=0,failed=false;
  function gauge(r){if(!failed){bar.style.transform='scaleX('+r+')';part.value=Math.floor(100*r)+'%'}}
@@ -219,7 +219,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offse
  async function worker(){while(next<files.length&&!failed)await fetchBank(files[next++])}
  async function launch(){
   gauge(0);await Promise.all(Array.from({length:5},worker));gauge(.96);
-  const script=document.createElement('script');script.src='game.js?v=67d6488d0f634e0e019d';
+  const script=document.createElement('script');script.src='game.js?v=825a8039e363e9e38ca1';
   script.onerror=window.raptureError;script.onload=()=>gauge(.99);document.body.appendChild(script)
  }
  launch().catch(e=>{console.error(e);window.raptureError()})
