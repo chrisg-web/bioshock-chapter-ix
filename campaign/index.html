@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080e0e">
+<title>BioShock | The Rapture Campaign</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050909;user-select:none;touch-action:none}
+canvas,img,input{image-rendering:pixelated}
+img{display:block;pointer-events:none}
+canvas,#film,#hud,main{position:absolute;inset:0;width:100%;height:100%}
+#film,#hud{pointer-events:none}
+#film{background:radial-gradient(ellipse at 50% 41%,transparent 18%,#05090b42 66%,#030508cf 100%);box-shadow:0 0 8vw #080909ac inset}
+[hidden]{display:none!important}
+button{position:relative;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus,input:focus{outline:none}
+main{display:flex;align-items:center;padding-left:4vw;background:linear-gradient(90deg,#010706bd,#01070565 39%,transparent 70%)}
+main.halt{background:#010403a1;justify-content:center;padding:0}
+section{width:min(47vw,80vh);display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 5px 0 #010300b8)}
+#title{width:100%;margin-bottom:min(4.4vh,3.5vw)}
+.halt #title{margin-bottom:min(6vh,5vw)}
+nav{display:flex;align-items:center;flex-direction:column;gap:min(1.4vh,1.4vw);width:100%}
+nav button,#close{width:72%;filter:brightness(.85)}
+nav button img,#close img{width:100%}
+nav button.lit,#close:hover,#close:focus-visible{filter:brightness(1.25)}
+nav button.lit:before,#close:is(:hover,:focus-visible):before{content:"";position:absolute;right:101%;top:-7%;height:113%;aspect-ratio:39/42;background:var(--cursor) center/100% 100% no-repeat;image-rendering:pixelated}
+nav button:active,#close:active{transform:translateY(2px);filter:brightness(1.4)}
+#status{width:85%;padding-top:1vh}
+main.blackout{background:#000;justify-content:center;padding:0}
+.blackout section{width:min(68vw,98vh)}
+.blackout #title{margin:0;animation:rest 2s ease both}
+@keyframes rest{0%,24%{opacity:0}100%{opacity:1}}
+.blackout nav{animation:rest 1.6s ease both;width:min(68vw,69vh);margin-top:5vh}
+.blackout footer,.halt footer{display:none}
+#reward{display:none}
+main.outcome{background:radial-gradient(ellipse at center,#00040552,#010607d9)}
+.outcome #reward{display:block;width:56%;margin-top:3.6vh;animation:rest 1.25s ease both}
+.outcome nav{margin-top:4vh;gap:min(1.8vh,2.2vw)}
+.outcome #title{max-height:10vh;object-fit:contain}
+main.library section{width:min(46vw,62vh);margin-bottom:4vh}
+.library #title{margin-bottom:3.4vh}
+.library #settings{width:50%;margin-top:1.4vh}
+.library nav button:not(.lit){filter:brightness(.79) saturate(.76)}
+.library nav button.lit{transform:scale(1.045);filter:brightness(1.21) drop-shadow(0 0 7px #ffa02f46)}
+.library nav{gap:1vh}
+@media(orientation:portrait){main.library section{width:min(90vw,62vh)}}
+#status:empty{display:none}
+#status img{max-width:100%;margin:auto}
+footer{position:absolute;bottom:3.7vh;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:3vw;filter:drop-shadow(0 2px 0 #020000)}
+footer img{width:auto;height:min(2.1vh,1.9vw);max-width:46vw;opacity:.9}
+#help{width:min(90vw,83vh);border:0;background:transparent;padding:0;max-height:96vh;overflow:visible}
+#help[open]{display:flex;flex-direction:column;align-items:center;gap:min(1.75vh,1.9vw)}
+#help::backdrop{background:#000704e8}
+#help img{max-width:100%}
+#help .sign{width:78%;margin-bottom:1.5vh}
+#help .quick{height:min(2.65vh,3vw);width:auto}
+#help label{display:flex;align-items:center;justify-content:space-between;width:90%;height:min(5.8vh,6.4vw);cursor:pointer}
+#help label img{height:min(3.1vh,3.3vw);max-width:53%}
+#help input{appearance:none;-webkit-appearance:none;cursor:pointer;margin:0;padding:0;border:0;border-radius:0}
+#help input:focus-visible{outline:2px solid #ffc961;outline-offset:3px}
+#help input[type=range]{background:var(--bar) center/100% 54% no-repeat;width:44%;height:min(5.4vh,6.4vw)}
+#help input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;background:var(--dial) center/contain no-repeat;width:min(5.4vh,6.4vw);height:min(5.4vh,6.4vw)}
+#help input[type=range]::-moz-range-thumb{background:var(--dial) center/contain no-repeat;width:min(5.4vh,6.4vw);height:min(5.4vh,6.4vw);border:none}
+#help input[type=checkbox]{background:var(--off) center/contain no-repeat;width:min(4.9vh,5.5vw);aspect-ratio:1}
+#help input[type=checkbox]:checked{background-image:var(--gem)}
+#close{width:54%;margin-top:1.2vh}
+#hudhead,#caption,#hint,#esc,#compass{position:absolute;filter:drop-shadow(0 2px 0 #030101) drop-shadow(0 0 4px #000)}
+#hudhead,#hint,#caption,#compass{left:50%;transform:translateX(-50%)}
+#hudhead{top:12%;height:min(5.5vh,6.1vw);max-width:92vw}
+#hint{bottom:19%;height:min(6.4vh,7.6vw);max-width:94vw}
+#caption{display:flex;align-items:center;justify-content:center;bottom:0;width:100%;height:17%;background:linear-gradient(transparent,#010200ad 21%)}
+#caption img{width:auto;max-width:96%;height:var(--cap);margin-top:1.3vh}
+#compass{top:4.2%;width:min(6vh,6vw);transition:left .1s}
+#dot{position:absolute;left:50%;top:50%;width:7px;height:7px;outline:2px solid #01090870;border:1px solid #ffe4aabb;transform:translate(-50%,-50%)}
+#esc{top:3.7%;right:2.8%;height:2.1vh;opacity:.76}
+#touch{position:absolute;inset:0;pointer-events:none;display:none}
+#touch button{background:var(--plate) center/100% 100% no-repeat;image-rendering:pixelated;pointer-events:auto;width:min(16vw,23vh);height:min(8vw,12vh);display:grid;place-items:center}
+#touch img{width:57%;max-height:48%}
+#actions{position:absolute;right:3vw;bottom:3.5vh;display:flex;gap:1.5vw}
+#stick{position:absolute;left:3vw;bottom:4vh;width:min(29vw,28vh);aspect-ratio:1;border-radius:50%;border:3px solid #95743b99;background:#09131572;pointer-events:auto}
+#knob{position:absolute;inset:30%;background:var(--dial) center/contain no-repeat;image-rendering:pixelated}
+#pause{position:absolute;right:2vw;top:3vh}
+.touchKeys{display:none}
+@media(pointer:coarse){#touch{display:block}footer,#esc,.desktopKeys{display:none}.touchKeys{display:block}#caption{bottom:16%}#hint{bottom:33%}}
+@media(orientation:portrait){main{padding-left:0;justify-content:center;background:#0105046b}section{width:91vw}footer{flex-direction:column;gap:2vw;bottom:6vh}footer img{height:3vw;max-width:90vw}#caption img{max-height:12vw}#hint{height:6vw}#hudhead{height:6vw}#esc{height:2.6vw}#help[open]{gap:2.65vw}#help label{height:8vw}#help label img{height:3.9vw}#help .quick{height:3.45vw}}
+main.library {padding-left:4.5vw;background:linear-gradient(90deg,rgba(0,6,9,.85),rgba(2,10,12,.54) 37%,transparent 71%)}
+main.library section{width:min(46vw,82vh);margin-bottom:3vh}
+.library nav{width:95%;gap:min(1.6vh,2vw)}
+.library nav button{width:65%;max-width:46vh}
+.library nav #continue,.library nav #settings{width:47%;max-width:33vh}
+.library nav button img,#menu.halt nav button img,#menu.blackout nav button img{object-fit:contain;max-height:7vh}
+#help[open]{gap:min(1.15vh,1.2vw);max-height:96vh;overflow:auto}
+#help .quick{max-height:3.8vh;object-fit:contain}
+input:focus-visible,button:focus-visible{outline:2px solid #edcf8a;outline-offset:4px}
+@media(orientation:portrait){main.library{padding-left:0;justify-content:center;background:#0006}main.library section{width:92vw}.library nav button{width:83%}#actions{gap:0}#touch #actions button{width:15vw;height:15vw}}
+#touch #actions{flex-wrap:wrap;max-width:47vw}#touch #actions button{width:min(14.7vw,18vh);height:min(12vw,10vh)}#touch #actions button img{max-width:91%}
+.library nav #dock{width:65%;max-width:45vh}.library nav #trial{width:61%;max-width:43vh}.library nav{gap:min(1.25vh,1.6vw)}#help .quick {max-width:min(89vw,78vh)}
+#help[open]{gap:min(.77vh,1vw);width:min(93vw,82vh);padding:1vh 0 1.8vh;scrollbar-color:#93784e #08161a}
+#help .sign{width:67%;margin:0 auto .5vh}
+#help .quick{height:min(2.5vh,3vw)}
+#help label{height:min(5.3vh,6.7vw)}
+#help #close{width:43%;margin:0}
+@media(pointer:coarse) and (not (any-pointer:fine)){#help label.mouseOption{display:none}}
+#skipScene{position:absolute;top:12%;right:2.2%;width:min(13vw,23vh);height:7vh;pointer-events:auto;z-index:22;opacity:.93;background:#091514c0;border:1px solid #99683f;padding:5px;cursor:pointer}#skipScene img{height:100%;max-width:100%;object-fit:contain}#skipScene[hidden]{display:none}
+</style>
+<link rel="icon" href="needle.png" type="image/png"><link rel="preload" as="script" href="game.js?v=67d6488d0f634e0e019d"></head>
+<body><style>
+#trialLab{box-sizing:border-box;width:min(94vw,148vh,980px);height:min(90vh,620px);padding:clamp(10px,2.6vh,23px);color:#efce84;background:repeating-linear-gradient(90deg,#0000 0 18px,#09202533 19px 21px),linear-gradient(135deg,#17393c,#061317 65%);border:3px solid #956432;outline:1px solid #ffcf77;outline-offset:-7px;box-shadow:inset 0 0 65px #010607,0 9px 24px #000;margin:auto;overflow:auto}
+#trialLab::backdrop{background:#030809da}
+#trialLab[open]{display:grid;grid-template-rows:10% 12% 1fr 12%;gap:1.4vh}
+#trialLab *{box-sizing:border-box}#trialLab img{width:auto;max-width:96%;height:auto;max-height:100%;image-rendering:pixelated;object-fit:contain;pointer-events:none;display:block}
+#trialLab button,#labSettings>div,#labTitle,#labPortrait,#labName{display:flex;justify-content:center;align-items:center;min-height:0;min-width:0}
+#trialLab button{outline:1px solid #916738;outline-offset:-3px;border:1px solid #411e0b;background:linear-gradient(#19393b,#0a1b1b);padding:4px 9px;cursor:pointer;margin:0;position:static;width:auto;height:auto;opacity:1;filter:none}
+#trialLab button img,#labName img,#labSettings>div>img{height:clamp(12px,2.95vh,23px);opacity:.81}
+#trialLab button[aria-pressed=true],#trialLab button:focus-visible,#trialLab button:hover,#trialLab #tryStart{background:linear-gradient(#8d4d1c,#502407);outline:2px solid #ffcd73;box-shadow:inset 0 0 8px #35180c}
+#trialLab button:focus-visible,#trialLab button:hover{filter:brightness(1.46)}
+#trialLab button[aria-pressed=true] img,#trialLab #tryStart img{opacity:1}
+#labTitle:before,#labTitle:after{content:'';height:3px;flex:1;margin:0 4%;background:linear-gradient(90deg,#815127,#efc26f,#815127)}
+#labTitle img{height:74%}
+#labTabs,#labFoot,#labBody,#labRows,#labPreview,#labSettings{display:grid;min-width:0;min-height:0;gap:min(1vh,8px)}
+#labTabs{grid-template-columns:repeat(4,1fr)}
+#labBody{grid-template-columns:30fr 40fr 30fr}
+#labRows{grid-auto-rows:1fr}
+#labPreview{grid-template-rows:1fr 14%;background:radial-gradient(ellipse,#4f6556,#071b20 73%);border:1px solid #745934;padding:8px}
+#labPortrait img{height:100%;max-width:99%;filter:drop-shadow(2px 6px 3px #0009)}
+#labPortrait img:nth-last-child(2),#labPortrait img:nth-child(2){max-width:49%}
+#labSettings{grid-auto-rows:minmax(24px,1fr)}
+#labSettings>div{flex-direction:column;gap:.6vh}
+#labSettings>div>img{height:clamp(10px,2.28vh,17px);filter:sepia(.8)}
+#trialLab #labSettings button{width:100%;height:55%}
+#labFoot{grid-template-columns:30fr 70fr}
+@media(max-aspect-ratio:1/1){#trialLab[open]{width:98vw;height:84vh;grid-template-rows:8% 8% 1fr 9%}#labBody{grid-template-columns:1fr 1fr;grid-template-rows:62% 36%}#labSettings{grid-column:1/3;grid-template-columns:1fr 1fr}#trialLab button{padding:3px 5px}}
+</style>
+<dialog id="trialLab" aria-label="Playtest"><div id="labTitle"></div><div id="labTabs"></div><div id="labBody"><div id="labRows"></div><div id="labPreview"><div id="labPortrait"></div><div id="labName"></div></div><div id="labSettings"></div></div><div id="labFoot"><button id="labBack"></button><button id="tryStart"></button></div></dialog>
+<canvas id="world"></canvas><canvas id="fx"></canvas><div id="film"></div>
+<div id="hud" hidden>
+<img id="hudhead" hidden alt=""><img id="compass" hidden alt="Direction"><div id="dot"></div>
+<img id="hint" hidden alt=""><div id="caption" aria-live="polite" hidden><img id="words" alt=""></div><img id="esc" data-art="lesc" alt="Esc to pause">
+<div id="touch"><div id="stick"><div id="knob"></div></div><button id="pause"><img data-art="lpause" alt="Pause"></button><div id="actions">
+<button id="bolt" data-do="bolt" hidden><img data-art="zap" alt="Electro Bolt"></button><button id="medkit" data-do="heal" hidden><img data-art="firstaid" alt="Use a first aid kit"></button><button id="pWheel" hidden><img data-art="psiwheel" alt="Audio diaries"></button><button id="chart" hidden><img data-art="floorplan" alt="Map"></button><button id="weapon"  hidden><img data-art="pkarm" alt="Equipment"></button><button data-do="use"><img data-art="luse" alt="Use"></button><button data-do="fire"><img data-art="lpunch" alt="Punch"></button></div></div>
+</div>
+<main id="menu" class="library">
+<section>
+<img id="title" data-art="mast" alt="BioShock | The Rapture Campaign">
+<img id="reward" alt="">
+<nav>
+<button id="start" data-scene="6" class="lit" disabled><img data-art="lloading" alt="Loading"></button>
+<button id="continue" hidden><img data-art="checkpoint" alt="Continue"></button>
+<button id="dock" hidden><img data-art="dock" alt="Start at the dock"></button><button id="trial" hidden><img data-art="trials" alt="Playtest"></button>
+<button id="restart" hidden><img data-art="startover" alt="Restart checkpoint"></button>
+<button id="scenes" hidden><img data-art="mainmenu" alt="Main menu"></button>
+<button id="settings" aria-label="Options, controls and sound"><img data-art="opt" alt="Options"></button>
+</nav>
+<div id="status" role="status"></div>
+</section>
+<footer><img data-art="pkselectkey" alt="Arrows to choose and Enter to begin"><img data-art="how" alt="Hold Q to equip and click to use"></footer>
+</main>
+<dialog id="help" aria-label="Controls and sound">
+<img data-art="options" alt="Options" class="sign">
+<img class="quick desktopKeys" data-art="lkey1" alt="WASD to move, mouse to look and E to use">
+<img class="quick desktopKeys" data-art="lkey2" alt="Click to attack and Esc to pause">
+<img class="quick desktopKeys" data-art="lkey4" alt="Arrows to look, F to attack and P to pause">
+<img class="quick desktopKeys" data-art="lkey5" alt="Space to use and C to toggle subtitles">
+<img class="quick desktopKeys" data-art="pkkeys" alt="Q for equipment, M for map and J for recordings">
+<img class="quick touchKeys" data-art="pktouchkey" alt="Tap Weapons to choose">
+<img class="quick touchKeys" data-art="lkey3" alt="Move on the left and look on the right">
+<img class="quick touchKeys" data-art="lkey6" alt="Tap Use to interact, Punch or Swing to attack">
+<img class="quick desktopKeys" data-art="morecontrols" alt="M for the map, K to skip a scene and scroll to equip">
+<img class="quick desktopKeys" data-art="controls" alt="V to centre your view, H for first aid and L for mouse look">
+<label class="mouseOption"><img data-art="capture" alt="Capture mouse"><input id="capture" type="checkbox" checked></label>
+<label><img data-art="sights" alt="Crosshair"><input id="sights" type="checkbox" checked></label>
+<label><img data-art="testset" alt="All weapons and plasmids"><input type="checkbox" id="locker"></label>
+<label><img data-art="lvoice"  alt="Dialogue"><input id="voice" type="range" min="0" max="100" value="100"></label>
+<label><img data-art="lback" alt="Music and effects"><input id="back" type="range" min="0" max="100" value="85"></label>
+<label><img data-art="lsense" alt="Look sensitivity"><input id="sense" type="range" min="20" max="200" value="100"></label>
+<label><img data-art="lsubs" alt="Subtitles"><input id="subs" type="checkbox" checked></label>
+<label><img data-art="ltips" alt="Action prompts"><input id="tips" type="checkbox" checked></label>
+<button id="close"><img data-art="back" alt="Back"></button></dialog>
+<style>
+#hatch{position:fixed;inset:0;display:grid;z-index:10000;place-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 44%,#164041,#061619 52%,#010606 89%);color:#edc583;font:14px monospace}
+#hatch:before,#hatch:after{content:"";border-block:2px solid #9a753a;position:absolute;inset:6vh 7vw;pointer-events:none}
+#hatch:after{inset:calc(6vh + 5px) 10vw;border-width:1px;opacity:.54}
+#hatch .crest{width:min(83vw,65vh,580px);height:auto}
+#hatch .label{width:min(24vw,20vh,156px);margin:4vh 0 2vh}
+#hatch .gauge{box-sizing:content-box;width:min(65vw,44vh,350px);height:12px;background:#010607;border:1px solid #b18a4b;padding:3px;box-shadow:0 0 0 3px #142226,0 0 0 4px #60451f}
+#hatch .gauge div{background:repeating-linear-gradient(90deg,transparent 0 7px,#181713 7px 9px),linear-gradient(#edd99d,#ac6524);height:100%;transform-origin:left;transform:scaleX(0)}
+#hatch output{margin-top:18px;letter-spacing:2px}
+#hatch button{color:inherit;background:#092322;border:2px solid #be9654;padding:10px 30px;margin:2vh auto;cursor:pointer;font:inherit}
+</style>
+<div id="hatch" role="status"><img class="crest" src="crest.png" alt="BioShock"><img class="label" src="loading.png" alt="Loading"><div class="gauge"><div id="mercury"></div></div><output id="percentage"></output><button type="button" hidden id="retryLaunch">Try again</button></div>
+<script>
+(()=>{
+ const files=[["cargo/00.bin?v=c775adfdc55104d0eda5",4779752],["cargo/01.bin?v=3c294f90612c48f86259",4781463],["cargo/02.bin?v=23f064540f88f1a6684c",4787145],["cargo/03.bin?v=f29fe3d66e4d94969df9",4768830],["cargo/04.bin?v=be97f0fa86486771bb87",4794319],["cargo/05.bin?v=7bd1b7315277c31d4cc9",4711318],["cargo/06.bin?v=ba0e27cbe9be7ea46ca4",4790956],["cargo/07.bin?v=e125b2c96482f1e51c36",1738837],["cargo/08.bin?v=73a12f8b93f2470a93b9",3355155],["cargo/09.bin?v=4f9511dd8ebca4f41ce0",4750383],["cargo/10.bin?v=41fba991909d252f4a17",1880446],["cargo/11.bin?v=4865c35ab175fb686db3",4455855],["cargo/12.bin?v=cce31975646ca60b3821",2122567],["cargo/13.bin?v=39a9c095b2a35d12db6c",4443155],["cargo/14.bin?v=af0e9b788da0a9e5baeb",4777064],["cargo/15.bin?v=fba57e24b8f030356bef",4799665],["cargo/16.bin?v=40718be6d2088556a983",4792706],["cargo/17.bin?v=ced0868560ad2ed89697",4654902],["cargo/18.bin?v=3b5ce78002c91ac14dc9",4727915],["cargo/19.bin?v=5ca75a93915495383da2",1308975]],media=window.raptureMedia=[],all=files.reduce((n,f)=>n+f[1],0);
+ const part=document.getElementById('percentage'),bar=document.getElementById('mercury'),retry=document.getElementById('retryLaunch');
+ let done=0,next=0,failed=false;
+ function gauge(r){if(!failed){bar.style.transform='scaleX('+r+')';part.value=Math.floor(100*r)+'%'}}
+ window.raptureReady=()=>{document.getElementById('hatch').remove();delete window.raptureMedia};
+ window.raptureError=()=>{failed=true;part.value='Unable to load Rapture';retry.hidden=false};
+ retry.onclick=()=>location.reload();
+ async function fetchBank([url,length]){
+  for(let i=0;i<3;i++){
+   try{
+    const response=await fetch(url,{cache:i?'reload':'default',signal:AbortSignal.timeout(90000)});
+    if(!response.ok)throw Error(url+' '+response.status);
+    const bytes=await response.arrayBuffer();
+    if(bytes.byteLength!==length)throw Error('Incomplete response for '+url);
+    const view=new DataView(bytes);
+    for(let pos=0;pos<length;){
+     const id=view.getUint32(pos,true),n=view.getUint32(pos+4,true),kind=view.getUint8(pos+8);pos+=9;
+     const body=new Uint8Array(bytes,pos,n);
+     media[id]=kind===3?body:URL.createObjectURL(new Blob([body],{type:kind===1?'image/png':'audio/ogg'}));pos+=n
+    }
+    done+=length;gauge(.94*done/all);return
+   }catch(err){if(i===2)throw err}
+  }
+ }
+ async function worker(){while(next<files.length&&!failed)await fetchBank(files[next++])}
+ async function launch(){
+  gauge(0);await Promise.all(Array.from({length:5},worker));gauge(.96);
+  const script=document.createElement('script');script.src='game.js?v=67d6488d0f634e0e019d';
+  script.onerror=window.raptureError;script.onload=()=>gauge(.99);document.body.appendChild(script)
+ }
+ launch().catch(e=>{console.error(e);window.raptureError()})
+})();
+</script>
+</body></html>
